@@ -144,7 +144,7 @@ if ($LASTEXITCODE -ge 8) {
 }
 
 Write-Host "`n[7/8] Cleaning build artifacts..." -ForegroundColor Yellow
-foreach ($dir in @($BuildTmp, $DistInput)) {
+foreach ($dir in @($BuildTmp)) {
     if (Test-Path $dir) { Remove-Item -Path $dir -Recurse -Force }
 }
 
