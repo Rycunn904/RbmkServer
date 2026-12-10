@@ -30,8 +30,6 @@ import com.hartrusion.control.PIDControl;
 import com.hartrusion.control.Setpoint;
 import com.hartrusion.control.TwoPointControl;
 import com.hartrusion.modeling.assemblies.HeatExchangerNoMass;
-import com.hartrusion.modeling.automated.HeatFluidPump;
-import com.hartrusion.modeling.automated.HeatFluidPumpSimple;
 import com.hartrusion.modeling.automated.HeatValve;
 import com.hartrusion.modeling.automated.HeatValveControlled;
 import com.hartrusion.modeling.assemblies.PhasedCondenserNoMass;
@@ -42,6 +40,7 @@ import com.hartrusion.modeling.automated.DummyValve;
 import com.hartrusion.modeling.automated.PhasedValve;
 import com.hartrusion.modeling.automated.PhasedValveControlled;
 import com.hartrusion.modeling.converters.PhasedHeatFluidConverter;
+import com.hartrusion.modeling.general.AbstractElement;
 import com.hartrusion.modeling.heatfluid.HeatClosedFluidTank;
 import com.hartrusion.modeling.heatfluid.HeatEffortSource;
 import com.hartrusion.modeling.heatfluid.HeatFlowSource;
@@ -61,7 +60,12 @@ import com.hartrusion.modeling.phasedfluid.PhasedThermalExchanger;
 import com.hartrusion.modeling.phasedfluid.PhasedVolumizedFlowResistance;
 import com.hartrusion.modeling.solvers.DomainAnalogySolver;
 import com.hartrusion.mvc.ActionCommand;
+import com.hartrusion.rbmksim.pump.AbstractThermalPump;
+import com.hartrusion.rbmksim.pump.ThermalHeatFluidPump;
+import com.hartrusion.rbmksim.pump.ThermalHeatFluidPumpSimple;
 import java.beans.PropertyChangeEvent;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 
@@ -94,8 +98,8 @@ public class ThermalLayout extends Subsystem implements Runnable {
     private final HeatFluidTank makeupStorage;
     private final HeatNode makeupStorageDrainCollector;
     private final HeatNode makeupStorageOut;
-    private final HeatFluidPump[] makeupPumps
-            = new HeatFluidPump[2];
+    private final ThermalHeatFluidPump[] makeupPumps
+            = new ThermalHeatFluidPump[2];
     private final HeatNode makeupPumpsOut;
     private final HeatOrigin makeupOrigin;
     private final HeatNode makeupOriginNode;
@@ -106,10 +110,10 @@ public class ThermalLayout extends Subsystem implements Runnable {
     // Coolant system
     private final HeatOrigin coolantOrigin;
     private final HeatNode coolantOriginNode;
-    private final HeatFluidPumpSimple coolantAuxPump;
+    private final ThermalHeatFluidPumpSimple coolantAuxPump;
     private final HeatNode coolantAuxNode;
-    private final HeatFluidPumpSimple[] coolantMainPumps
-            = new HeatFluidPumpSimple[4];
+    private final ThermalHeatFluidPumpSimple[] coolantMainPumps
+            = new ThermalHeatFluidPumpSimple[4];
     private final HeatNode coolantMainNode;
     private final HeatValve coolantMainToAux;
     private final HeatOrigin coolantSink;
@@ -132,8 +136,8 @@ public class ThermalLayout extends Subsystem implements Runnable {
     private final HeatVolumizedFlowResistance[] loopDownflow
             = new HeatVolumizedFlowResistance[2];
     private final HeatNode[] loopCollector = new HeatNode[2];
-    private final HeatFluidPump[][] loopMcpAssembly
-            = new HeatFluidPump[2][4];
+    private final ThermalHeatFluidPump[][] loopMcpAssembly
+            = new ThermalHeatFluidPump[2][4];
     private final HeatNode[][] loopTrimNode = new HeatNode[2][4];
     private final HeatValve[][] loopTrimValve = new HeatValve[2][4];
     private final HeatNode[] loopMcpCollector = new HeatNode[2];
@@ -149,7 +153,8 @@ public class ThermalLayout extends Subsystem implements Runnable {
     private final HeatNode[] blowdownFromLoopNode = new HeatNode[2];
     private final HeatValve[] blowdownValveFromLoop = new HeatValve[2];
     private final HeatNode blowdownInCollectorNode; // lower line
-    private final HeatFluidPump[] blowdownCooldownPumps = new HeatFluidPump[2];
+    private final ThermalHeatFluidPump[] blowdownCooldownPumps
+            = new ThermalHeatFluidPump[2];
     private final HeatNode blowdownPumpCollectorNode; // line above pumps
     // Placed before the first input into regenerator above the valve from pumps
     private final HeatVolumizedFlowResistance blowdownToRegeneratorFirstResistance;
@@ -199,20 +204,38 @@ public class ThermalLayout extends Subsystem implements Runnable {
             = new PhasedHeatFluidConverter[2];
     private final HeatNode[] deaeratorDrainOutHeatNode = new HeatNode[2];
     private final HeatValve[] deaeratorDrain = new HeatValve[2];
+    // The vent of each deaerator leads steam from the steam space of the
+    // deaerator into the main condenser. It is a strong simplification which
+    // only models the steam part as a valve, in the same way as the startup
+    // ejectors, while the gases that the vent removes in reality are not part
+    // of the model.
+    private final PhasedNode[] deaeratorVentNode = new PhasedNode[2];
+    private final PhasedValve[] deaeratorVent = new PhasedValve[2];
 
     // Feedwater pumps system
     // Two feedwater pumps per side
-    private final HeatFluidPump[][] feedwaterPump
-            = new HeatFluidPump[2][2];
+    private final ThermalHeatFluidPump[][] feedwaterPump
+            = new ThermalHeatFluidPump[2][2];
     // the spare pump can be used on both sides so it has some valves allowing 
     // to connect it to both sides.
     private final HeatValve[] feedwaterSparePumpInValve = new HeatValve[2];
     private final HeatNode feedwaterSparePumpIn;
-    private final HeatFluidPump feedwaterPump3;
+    private final ThermalHeatFluidPump feedwaterPump3;
     private final HeatNode feedwaterSparePumpOut;
     private final HeatValve[] feedwaterSparePumpOutValve = new HeatValve[2];
     // Main feed pumps go to this nodes:
     private final HeatNode[] feedwaterPumpCollectorNodes = new HeatNode[2];
+
+    // Minimum flow valves of the feed pumps lead the feedwater from the
+    // collector node of each side back into the deaerator of the same side,
+    // so that the running pumps of a side always have a flow that removes the
+    // heat of their housing even if all valves towards the drum are closed.
+    // The converter allows the solver to treat the return as a separate
+    // transfer subnet towards the deaerator.
+    private final HeatValve[] feedwaterMinFlowValve = new HeatValve[2];
+    private final HeatNode[] feedwaterMinFlowNode = new HeatNode[2];
+    private final PhasedHeatFluidConverter[] feedwaterMinFlowConverter
+            = new PhasedHeatFluidConverter[2];
 
     // There are three flow regulation valves with shutoff valves before them,
     // the third one is used for startup and has higher flow resistance. 
@@ -241,8 +264,8 @@ public class ThermalLayout extends Subsystem implements Runnable {
             = new HeatValveControlled[2];
     private final HeatNode auxCondCondInNode;
     private final HeatValve auxCondBypass;
-    private final HeatFluidPumpSimple[] auxCondPumps
-            = new HeatFluidPumpSimple[2];
+    private final ThermalHeatFluidPumpSimple[] auxCondPumps
+            = new ThermalHeatFluidPumpSimple[2];
     private final HeatNode auxCondCollectorNode;
     private final HeatEffortSource auxCondHeightDifference;
     private final HeatNode auxCondDistributorNode;
@@ -260,13 +283,29 @@ public class ThermalLayout extends Subsystem implements Runnable {
     private final PhasedCondenserNoMass hotwell;
     private final PhasedHeatFluidConverter hotwellOutConverter;
     private final HeatNode hotwellOutNode;
-    private final HeatFluidPump[] condensationHotwellPump
-            = new HeatFluidPump[3];
+    private final ThermalHeatFluidPump[] condensationHotwellPump
+            = new ThermalHeatFluidPump[3];
     private final HeatNode condensationPumpOut;
     // private final HeatVolumizedFlowResistance condensationEjectorDummy;
     private final HeatNode condensationBoosterPumpIn;
-    private final HeatFluidPump[] condensationCondensatePump
-            = new HeatFluidPump[3];
+    private final ThermalHeatFluidPump[] condensationCondensatePump
+            = new ThermalHeatFluidPump[3];
+
+    // The minimum flow valve leads the condensate from the common discharge
+    // node of the hotwell pumps back into the hotwell, so that the pumps keep
+    // a flow that removes the heat of their housing while the condensate path
+    // is closed. The return enters the hotwell through its own condenser
+    // cooler, so that the heat is only removed if the main condenser has a
+    // coolant flow.
+    private final HeatValve condensationMinFlowValve;
+    private final HeatNode condensationMinFlowNode;
+    private final PhasedHeatFluidConverter condensationMinFlowConverter;
+
+    // The booster bypass connects the outlet of the main ejectors directly
+    // with the discharge side of the booster pumps, so that the hotwell pumps
+    // can supply the preheaters without running booster pumps. LLM code
+    // generated with Claude Opus 5.5.
+    private final HeatValve condensationBoosterBypass;
     private final HeatValveControlled[] condensationValveToDA
             = new HeatValveControlled[2];
     private final HeatNode[] condensationValveOut = new HeatNode[2];
@@ -284,11 +323,13 @@ public class ThermalLayout extends Subsystem implements Runnable {
     // coolant flow (heat domain). This allows the TransferSubnet solver to 
     // view those networks all as separate networks towards the pressure 
     // defining reservoir part of the hotwell. This will be used for
-    // Ejectors, Reheater Drain, Aux Cond, Preheater condensate
+    // Ejectors, Reheater Drain, Aux Cond, Preheater condensate, the
+    // minimum flow return of the hotwell pumps and the deaerator vents, which
+    // share the cooler of the startup ejectors.
     private final PhasedHeatExchangerNoMass[] condenserCooler
-            = new PhasedHeatExchangerNoMass[5];
-    private final PhasedNode[] condenserCoolerIn = new PhasedNode[5];
-    private final HeatNode[] condenserCoolerSecondaryNode = new HeatNode[4];
+            = new PhasedHeatExchangerNoMass[6];
+    private final PhasedNode[] condenserCoolerIn = new PhasedNode[6];
+    private final HeatNode[] condenserCoolerSecondaryNode = new HeatNode[5];
     private final HeatSimpleFlowResistance condenserCoolantCollector;
 
     // Ejectors (both startup and main)
@@ -404,8 +445,8 @@ public class ThermalLayout extends Subsystem implements Runnable {
     // private final HeatNode eccsCoolantDistributionNode;
     // private final HeatNode eccsCoolantCollectorNode;
     // Sprinkler coolant loop for pressure suppression pool
-    private final HeatFluidPumpSimple[] bubblerSprinklerPump
-            = new HeatFluidPumpSimple[2];
+    private final ThermalHeatFluidPumpSimple[] bubblerSprinklerPump
+            = new ThermalHeatFluidPumpSimple[2];
     private final HeatNode[] bubblerSprinklerPumpOut = new HeatNode[2];
     private final HeatExchangerNoMass[] bubblerSprinklerCooler
             = new HeatExchangerNoMass[2];
@@ -423,7 +464,8 @@ public class ThermalLayout extends Subsystem implements Runnable {
     private final HeatValveControlled[][] eccsPspPumpValve
             = new HeatValveControlled[2][3];
     private final HeatNode[] eccsPspPumpOut = new HeatNode[3];
-    private final HeatFluidPump[] eccsPspPump = new HeatFluidPump[3];
+    private final ThermalHeatFluidPump[] eccsPspPump
+            = new ThermalHeatFluidPump[3];
     private final HeatExchangerNoMass[] eccsPspCooler
             = new HeatExchangerNoMass[3];
     private final HeatNode[] eccsPspPumpCoolerOut = new HeatNode[3];
@@ -433,9 +475,10 @@ public class ThermalLayout extends Subsystem implements Runnable {
     private final HeatValveControlled[][] eccsCcsPumpValve
             = new HeatValveControlled[2][3];
     private final HeatNode[] eccsCcsPumpOut = new HeatNode[3];
-    private final HeatFluidPump[] eccsCcsPump = new HeatFluidPump[3];
+    private final ThermalHeatFluidPump[] eccsCcsPump
+            = new ThermalHeatFluidPump[3];
     // Pressure vessels
-    private final HeatFluidPumpSimple eccsPvFillPump;
+    private final ThermalHeatFluidPumpSimple eccsPvFillPump;
     private final HeatNode eccsPvFillPumpOut;
     private final HeatValve[] eccsPvFillValve = new HeatValve[2];
     private final HeatClosedFluidTank[] eccsPressureVessel
@@ -554,7 +597,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
         makeupStorageOut = new HeatNode();
         makeupStorageOut.setName("MakeupStorage#Out");
         for (int idx = 0; idx < 2; idx++) {
-            makeupPumps[idx] = new HeatFluidPump();
+            makeupPumps[idx] = new ThermalHeatFluidPump();
             makeupPumps[idx].initName("Makeup" + (idx + 1)
                     + "#Pumps");
         }
@@ -575,12 +618,12 @@ public class ThermalLayout extends Subsystem implements Runnable {
         coolantOrigin.setName("Coolant#Origin");
         coolantOriginNode = new HeatNode();
         coolantOriginNode.setName("Coolant#OriginNode");
-        coolantAuxPump = new HeatFluidPumpSimple();
+        coolantAuxPump = new ThermalHeatFluidPumpSimple();
         coolantAuxPump.initName("Coolant#AuxPump");
         coolantAuxNode = new HeatNode();
         coolantAuxNode.setName("Coolant#AuxNode");
         for (int idx = 0; idx < 4; idx++) {
-            coolantMainPumps[idx] = new HeatFluidPumpSimple();
+            coolantMainPumps[idx] = new ThermalHeatFluidPumpSimple();
             coolantMainPumps[idx].initName("Coolant" + (idx + 1)
                     + "#MainPump");
         }
@@ -631,7 +674,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
             loopCollector[idx] = new HeatNode();
             loopCollector[idx].setName("Loop" + (idx + 1) + "#Collector");
             for (int jdx = 0; jdx < 4; jdx++) {
-                loopMcpAssembly[idx][jdx] = new HeatFluidPump();
+                loopMcpAssembly[idx][jdx] = new ThermalHeatFluidPump();
                 // Will be named something like Loop1#mcp3DischargeValve
                 loopMcpAssembly[idx][jdx].initName("Loop" + (idx + 1)
                         + "#mcp" + (jdx + 1));
@@ -669,7 +712,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
         blowdownInCollectorNode = new HeatNode();
         blowdownInCollectorNode.setName("Blowdown#InCollectorNode");
         for (int idx = 0; idx < 2; idx++) {
-            blowdownCooldownPumps[idx] = new HeatFluidPump();
+            blowdownCooldownPumps[idx] = new ThermalHeatFluidPump();
             blowdownCooldownPumps[idx].initName(
                     "Blowdown#CooldownPump" + (idx + 1));
         }
@@ -779,11 +822,16 @@ public class ThermalLayout extends Subsystem implements Runnable {
                     "Deaerator" + (idx + 1) + "#DrainOutHeatNode");
             deaeratorDrain[idx] = new HeatValve();
             deaeratorDrain[idx].initName("Deaerator" + (idx + 1) + "#Drain");
+            deaeratorVentNode[idx] = new PhasedNode();
+            deaeratorVentNode[idx].setName(
+                    "Deaerator" + (idx + 1) + "#VentNode");
+            deaeratorVent[idx] = new PhasedValve();
+            deaeratorVent[idx].initName("Deaerator" + (idx + 1) + "#Vent");
         }
 
         for (int idx = 0; idx < 2; idx++) {
             for (int jdx = 0; jdx < 2; jdx++) {
-                feedwaterPump[idx][jdx] = new HeatFluidPump();
+                feedwaterPump[idx][jdx] = new ThermalHeatFluidPump();
                 feedwaterPump[idx][jdx].initName(
                         "Feedwater" + (idx + 1) + "#Pump" + (jdx + 1));
             }
@@ -793,7 +841,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
         }
         feedwaterSparePumpIn = new HeatNode();
         feedwaterSparePumpIn.setName("Feedwater#SparePumpIn");
-        feedwaterPump3 = new HeatFluidPump();
+        feedwaterPump3 = new ThermalHeatFluidPump();
         feedwaterPump3.initName("Feedwater#Pump3");
         feedwaterSparePumpOut = new HeatNode();
         feedwaterSparePumpOut.setName("Feedwater#SparePumpOut");
@@ -804,6 +852,16 @@ public class ThermalLayout extends Subsystem implements Runnable {
             feedwaterPumpCollectorNodes[idx] = new HeatNode();
             feedwaterPumpCollectorNodes[idx].setName(
                     "Feedwater" + (idx + 1) + "#PumpCollectorNodes");
+            feedwaterMinFlowValve[idx] = new HeatValve();
+            feedwaterMinFlowValve[idx].initName(
+                    "Feedwater" + (idx + 1) + "#MinFlowValve");
+            feedwaterMinFlowNode[idx] = new HeatNode();
+            feedwaterMinFlowNode[idx].setName(
+                    "Feedwater" + (idx + 1) + "#MinFlowNode");
+            feedwaterMinFlowConverter[idx]
+                    = new PhasedHeatFluidConverter(Water.INSTANCE);
+            feedwaterMinFlowConverter[idx].setName(
+                    "Feedwater" + (idx + 1) + "#MinFlowConverter");
             feedwaterStartupReductionValve[idx] = new HeatValve();
             feedwaterStartupReductionValve[idx].initName(
                     "Feedwater" + (idx + 1) + "#StartupReductionValve");
@@ -863,7 +921,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
         auxCondBypass = new HeatValve();
         auxCondBypass.initName("AuxCond#Bypass");
         for (int idx = 0; idx < 2; idx++) {
-            auxCondPumps[idx] = new HeatFluidPumpSimple();
+            auxCondPumps[idx] = new ThermalHeatFluidPumpSimple();
             auxCondPumps[idx].initName("AuxCond" + (idx + 1) + "#CondPumps");
         }
         auxCondCollectorNode = new HeatNode();
@@ -900,18 +958,27 @@ public class ThermalLayout extends Subsystem implements Runnable {
         hotwellOutNode = new HeatNode();
         hotwellOutNode.setName("Hotwell#OutNode");
         for (int idx = 0; idx < 3; idx++) {
-            condensationHotwellPump[idx] = new HeatFluidPump();
+            condensationHotwellPump[idx] = new ThermalHeatFluidPump();
             condensationHotwellPump[idx].initName(
                     "Condensation" + (idx + 1) + "#HotwellPump");
         }
         condensationPumpOut = new HeatNode();
         condensationPumpOut.setName("Condensation#PumpOut");
+        condensationMinFlowValve = new HeatValve();
+        condensationMinFlowValve.initName("Condensation#MinFlowValve");
+        condensationMinFlowNode = new HeatNode();
+        condensationMinFlowNode.setName("Condensation#MinFlowNode");
+        condensationMinFlowConverter
+                = new PhasedHeatFluidConverter(Water.INSTANCE);
+        condensationMinFlowConverter.setName("Condensation#MinFlowConverter");
+        condensationBoosterBypass = new HeatValve();
+        condensationBoosterBypass.initName("Condensation#BoosterBypass");
         // condensationEjectorDummy = new HeatVolumizedFlowResistance();
         // condensationEjectorDummy.setName("Condensation#EjectorDummy");
         condensationBoosterPumpIn = new HeatNode();
         condensationBoosterPumpIn.setName("Condensation#BoosterPumpIn");
         for (int idx = 0; idx < 3; idx++) {
-            condensationCondensatePump[idx] = new HeatFluidPump();
+            condensationCondensatePump[idx] = new ThermalHeatFluidPump();
             condensationCondensatePump[idx].initName(
                     "Condensation" + (idx + 1) + "#CondensatePump");
         }
@@ -940,7 +1007,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
         hotwellDrainValve.registerController(new PIControl());
         hotwellDrainValve.initName("Hotwell#DrainValve");
 
-        for (int idx = 0; idx < 5; idx++) {
+        for (int idx = 0; idx < condenserCooler.length; idx++) {
             condenserCooler[idx] = new PhasedHeatExchangerNoMass(Water.INSTANCE);
             condenserCooler[idx].initName(
                     "Condenser#Cooler" + (idx + 1));
@@ -948,7 +1015,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
             condenserCoolerIn[idx].setName(
                     "Condenser#Cooler" + (idx + 1) + "#In");
         }
-        for (int idx = 0; idx < 4; idx++) {
+        for (int idx = 0; idx < condenserCoolerSecondaryNode.length; idx++) {
             condenserCoolerSecondaryNode[idx] = new HeatNode();
             condenserCoolerSecondaryNode[idx].setName(
                     "Condenser" + (idx + 1) + "#SecondaryNode");
@@ -1213,7 +1280,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
         }
 
         for (int idx = 0; idx < 2; idx++) {
-            bubblerSprinklerPump[idx] = new HeatFluidPumpSimple();
+            bubblerSprinklerPump[idx] = new ThermalHeatFluidPumpSimple();
             bubblerSprinklerPump[idx].initName("Bubbler"
                     + (idx + 1) + "#SprinklerPump");
             bubblerSprinklerPumpOut[idx] = new HeatNode();
@@ -1258,7 +1325,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
             eccsPspPumpOut[idx] = new HeatNode();
             eccsPspPumpOut[idx].setName("ECCS"
                     + (idx + 1) + "#PspPumpOut");
-            eccsPspPump[idx] = new HeatFluidPump();
+            eccsPspPump[idx] = new ThermalHeatFluidPump();
             eccsPspPump[idx].initName("ECCS"
                     + (idx + 1) + "#PspPump");
             eccsPspCooler[idx] = new HeatExchangerNoMass();
@@ -1286,11 +1353,11 @@ public class ThermalLayout extends Subsystem implements Runnable {
             eccsCcsPumpOut[idx] = new HeatNode();
             eccsCcsPumpOut[idx].setName("ECCS"
                     + (idx + 1) + "#CcsPumpOut");
-            eccsCcsPump[idx] = new HeatFluidPump();
+            eccsCcsPump[idx] = new ThermalHeatFluidPump();
             eccsCcsPump[idx].initName("ECCS"
                     + (idx + 1) + "#CcsPump");
         }
-        eccsPvFillPump = new HeatFluidPumpSimple();
+        eccsPvFillPump = new ThermalHeatFluidPumpSimple();
         eccsPvFillPump.initName("ECCS#PvFillPump");
         eccsPvFillPumpOut = new HeatNode();
         eccsPvFillPumpOut.setName("ECCS#PvFillPumpOut");
@@ -1570,6 +1637,13 @@ public class ThermalLayout extends Subsystem implements Runnable {
                     deaeratorSteamInNode[idx], deaeratorSteamMiddle);
             // The turbine tap gets connected between both steam valves.
             // See Turbine section for this connection.
+            // The vent takes the steam out of the DA like the steam drums
+            // deliver their steam and leads it through the same condenser
+            // cooler as the startup ejectors into the hotwell.
+            deaerator[idx].connectTo(deaeratorVentNode[idx]);
+            deaerator[idx].setSteamOut(deaeratorVentNode[idx]);
+            deaeratorVent[idx].getValveElement().connectBetween(
+                    deaeratorVentNode[idx], condenserCoolerIn[1]);
         }
         // Feedwater Pumps
         for (int idx = 0; idx < 2; idx++) {
@@ -1595,6 +1669,12 @@ public class ThermalLayout extends Subsystem implements Runnable {
             // Distribution to both sides with out valves:
             feedwaterSparePumpOutValve[idx].getValveElement().connectBetween(
                     feedwaterPumpCollectorNodes[idx], feedwaterSparePumpOut);
+            // Minimum flow return from the collector node into the deaerator
+            // of the same side, entering it like the condensate does.
+            feedwaterMinFlowValve[idx].getValveElement().connectBetween(
+                    feedwaterPumpCollectorNodes[idx], feedwaterMinFlowNode[idx]);
+            feedwaterMinFlowConverter[idx].connectBetween(
+                    feedwaterMinFlowNode[idx], deaeratorInNode[idx]);
             // Connect 1 Startup and 2 Main flow valves:
             feedwaterStartupReductionValve[idx].getValveElement()
                     .connectBetween(feedwaterPumpCollectorNodes[idx],
@@ -1697,6 +1777,14 @@ public class ThermalLayout extends Subsystem implements Runnable {
         ejectorMainBypass.getValveElement().connectBetween(
                 condensationPumpOut, condensationBoosterPumpIn);
 
+        // Minimum flow return of the hotwell pumps into the hotwell. It enters
+        // through condenser cooler 6, so that the main coolant flow removes
+        // the heat that the pumps put into the condensate.
+        condensationMinFlowValve.getValveElement().connectBetween(
+                condensationPumpOut, condensationMinFlowNode);
+        condensationMinFlowConverter.connectBetween(
+                condensationMinFlowNode, condenserCoolerIn[5]);
+
         // After main ejectors, another set of condensate booster pumps will
         // force the water through the preheaters.
         for (int idx = 0; idx < condensationCondensatePump.length; idx++) {
@@ -1706,6 +1794,10 @@ public class ThermalLayout extends Subsystem implements Runnable {
             condensationCondensatePump[idx].getDischargeValve().connectTo(
                     preheaterCondensateIn);
         }
+        // The booster bypass allows the condensate to pass the booster pumps
+        // from their suction to their discharge side.
+        condensationBoosterBypass.getValveElement().connectBetween(
+                condensationBoosterPumpIn, preheaterCondensateIn);
 
         // Condensate gets pumped through secondary side of low pressure 
         // preheaters. The elements are in following order, as seen for 
@@ -2318,6 +2410,13 @@ public class ThermalLayout extends Subsystem implements Runnable {
             // Only used on startup from main: reduce resistance significantly
             deaeratorSteamFromMain[idx].initCharacteristicSimple(5e4);
             deaeratorDrain[idx].initCharacteristicSimple(50);
+
+            // The fully opened vent shall lead 15 kg/s of steam into the
+            // condenser while the DA is at 6.4 bar (7.4 barabs) and the
+            // condenser is nearly at 0 barabs. The simple characteristic
+            // has its given resistance at full opening, which is therefore
+            // R = 7.4e5 Pa / 15 kg/s = 4.93e4 Pa*s/kg.
+            deaeratorVent[idx].initCharacteristicSimple(4.93e4);
         }
 
         // Some words on reheating: 
@@ -2330,16 +2429,22 @@ public class ThermalLayout extends Subsystem implements Runnable {
         // Preheater 3: 155 °C
         // Deaerator Inlet Steam Mixing: 165 °C
         // Feedwater
-        // Steam generation is about 5600 t/h which is 1555.56 kg/s 
-        // Expected pressure in steam drum is 65 barabs and 284 °C. 
-        // All safety valves will open at 75.5
-        // bar so there should be no need to have a pump that can press huge 
-        // amounts of water against closed valves.
+        // The real plant generates about 5600 t/h (1555.56 kg/s) of steam,
+        // while the simulator generates 1242 kg/s at full load, of which
+        // 964 kg/s flow through the turbine and 278 kg/s through the reheater.
+        // At full load, the drums are at 65.0 barabs and 284 °C, because the
+        // pressure setpoint of 64 bar refers to the ambient pressure, and the
+        // deaerators are at 7.4 to 7.5 barabs.
         // The 4th square root formula will put out 65 bar abs for 284 °C.
-        // It is assumed that we need two pumps per side and two flow regulation
-        // valves per side so it's all in use on full power. The real plant has
-        // more valves on the feed side but the simulation core cannot calculate
-        // this. So per pump it will be 388.88 kg/s.
+        // All safety valves will open at 75.5 bar so there should be no need
+        // to have a pump that can press huge amounts of water against closed
+        // valves. Two pumps and two flow regulation valves per side are in
+        // use at full power, so that each pump delivers about 310 kg/s while
+        // its pressure rise drops from 95 bar at zero flow to 71 bar. The
+        // real plant has more valves on the feed side but the simulation core
+        // cannot calculate this. The pump characteristic below keeps its
+        // design point of 65 bar at 388 kg/s, which defines the internal
+        // resistance R_i = 7732 that all valve calculations here rely on.
         // For details on the feedwater valves and pump dimensions, take a look
         // at the spreadsheet in docs folder.
         for (int idx = 0; idx < 2; idx++) {
@@ -2349,6 +2454,17 @@ public class ThermalLayout extends Subsystem implements Runnable {
         }
         // spare pump has the same characteristic as the main pumps.
         feedwaterPump3.initCharacteristic(95e5, 65e5, 388);
+        // The minimum flow valve returns into the deaerator from which the
+        // pumps take their suction, so that only the pump itself drives the
+        // flow. With the internal resistance of the linear pump
+        // characteristic R_i = (95e5 - 65e5) / 388 = 7732, a single running
+        // pump circulates 20 % of its working flow (78 kg/s) through the
+        // valve if R = 95e5 / 78 - 7732 = 1.14e5, while the pressure of the
+        // pump drops from 95 to about 89 bar. Parallel pumps of a side share
+        // this flow.
+        for (int idx = 0; idx < 2; idx++) {
+            feedwaterMinFlowValve[idx].initCharacteristicSimple(1.14e5);
+        }
         // Shutoff valves do not add a considerable amount of resistance.
         for (int idx = 0; idx < 2; idx++) {
             for (int jdx = 0; jdx < 3; jdx++) {
@@ -2356,19 +2472,36 @@ public class ThermalLayout extends Subsystem implements Runnable {
                         .initCharacteristicSimple(500);
             }
         }
-        // Startup valves: 300 kg/s for last hold point when full open.
-        // see sheet in docs for calculation. shutoff matches with 500.
+        // Startup valves: The sheet "Feedwater Startup" in docs dimensions the
+        // reduction valve and the startup regulation valve for one running
+        // pump without the deaerator pressure, which gives about 320 kg/s at
+        // a drum pressure of 55 bar with both valves fully open. While the
+        // turbine spins up, the drums are at 13 barabs and the deaerators at
+        // 1 barabs, and each side feeds 35 kg/s with the regulation valve at
+        // only 4 % and the reduction valve at 32 to 43 %, because a reduction
+        // valve in series can only lower the maximum flow but not the gain of
+        // the regulation valve at small openings.
         for (int idx = 0; idx < 2; idx++) {
             feedwaterStartupReductionValve[idx]
                     .initCharacteristicSimple(4000);
             feedwaterFlowRegulationValve[idx][0].initCharacteristicAdvanced(
                     430, 35e5, 8000);
         }
-        // Full power valves
+        // Full power valves: Both pumps of a side share both valves, so that
+        // the path of one valve consists of one pump with R_i = 7732 and one
+        // shutoff valve with 500, which is R = 8232, driven by
+        // U = 95 bar + 7.4 barabs (deaerator) - 65 barabs (drum) = 37.4 bar.
+        // The advanced characteristic is set to exactly this path, so that
+        // the valve is linear at full load and passes 393 kg/s when fully
+        // open, which places the full load flow of 310 kg/s per valve at
+        // about 79 % opening. The flow of 393 kg/s was chosen so that both
+        // valves of a side still deliver 650 kg/s into the drum with both
+        // pumps running if the deaerator falls to 1 barabs, because U then
+        // drops to 31 bar and each valve passes 393 * 31 / 37.4 = 326 kg/s.
         for (int idx = 0; idx < 2; idx++) {
             for (int jdx = 1; jdx < 3; jdx++) {
                 feedwaterFlowRegulationValve[idx][jdx]
-                        .initCharacteristicAdvanced(1200, 45e5, 3100);
+                        .initCharacteristicAdvanced(393, 37.4e5, 8232);
             }
         }
 
@@ -2437,19 +2570,31 @@ public class ThermalLayout extends Subsystem implements Runnable {
         // coolant temperature rise and about 224500 kg/s coolant water flow. 
         hotwell.initCharacteristic(60, 5000, 1e5, 0.0);
 
-        // Condensate pumps have 2 stages, we need 2 of 3 for full load.
-        // full condensation flow is 3111,11 kg/s, div by 2 is 1555.56 kg/s
+        // Condensate pumps have 2 stages, and 2 of 3 pumps per stage are
+        // needed at full load, so that one pump of each stage is in reserve.
+        // At full load, the condensate flow is 914 kg/s, so that each of the
+        // two running pumps of a stage delivers 457 kg/s.
         // Todo: Proper values, those are just made up to have something.
         for (int idx = 0; idx < condensationHotwellPump.length; idx++) {
-            condensationHotwellPump[idx].initCharacteristic(14e5, 8e5, 600);
+            condensationHotwellPump[idx].initCharacteristic(16e5, 8e5, 600);
         }
         // this one has slightly higher pressure
         for (int idx = 0; idx < condensationHotwellPump.length; idx++) {
-            condensationCondensatePump[idx].initCharacteristic(20e5, 9e5, 600);
+            condensationCondensatePump[idx].initCharacteristic(22e5, 9e5, 600);
         }
-        // 3 bar diff on full opening at 1555 kg/s
-        // this was 800, reduced to 400 and added 400 on preheater piping.
-        // now replaced with a better calculation:
+        // The minimum flow valve returns into the hotwell from which the
+        // hotwell pumps take their suction. With the internal resistance of
+        // R_i = (16e5 - 8e5) / 600 = 1333, a single running pump circulates
+        // 16e5 / (1333 + 10700) = 133 kg/s through the valve, which is 22 %
+        // of its working flow, while the pressure of the pump drops from 16
+        // to about 14.2 bar.
+        condensationMinFlowValve.initCharacteristicSimple(10700);
+        // The booster bypass gets the low resistance of the ejector bypass.
+        condensationBoosterBypass.initCharacteristicSimple(200);
+        // The valves to the deaerators are dimensioned with the sheet
+        // "Condensation" in docs, in which both pump stages, two of the three
+        // main ejectors and the preheaters form the path. At full load, both
+        // valves stand at about 88 % and pass 457 kg/s each.
         for (int idx = 0; idx < 2; idx++) {
             condensationValveToDA[idx].initCharacteristicAdvanced(
                     620, 2e6, 2500); // see ods sheet in docs
@@ -2478,7 +2623,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
 
         // Condenser: Has to have a very high flow, resistance is only set to
         // one of the elements.
-        for (int idx = 0; idx < 5; idx++) {
+        for (int idx = 0; idx < condenserCooler.length; idx++) {
             condenserCooler[idx].getSecondarySide().setBridgedConnection();
         }
         hotwell.getSecondarysideCondenser().setBridgedConnection();
@@ -2558,16 +2703,36 @@ public class ThermalLayout extends Subsystem implements Runnable {
             turbineMainSteamValve[idx].getIntegrator().setMaxRate(30);
         }
 
-        // Reheater is designed to have a flow of 359.0 kg/s (from the linear
-        // equation system) which comes from drums directly, it will re-heat the
-        // steam from 136.7 with X=0.85 at 3.5 barabs and 136.7 °C to 263 °C. 
-        // the reheater condensate will be fed back to deaerator.
+        // The reheater takes its steam directly from the drums and re-heats
+        // the exhaust steam of the high pressure turbine, and the reheater
+        // condensate will be fed back to deaerator. At full load, it takes
+        // 278 kg/s (139 kg/s per steam valve at 72 % opening) from the drums
+        // at 65.0 barabs, while the exhaust steam and the condensing primary
+        // side are both at 2.7 barabs (128 °C), so that the pressure
+        // difference over the steam supply is 62.3 bar.
         turbineReheaterTripValve.getIntegrator().setMaxRate(200);
         turbineReheaterTripValve.initCharacteristicSimple(1400);
-        turbineReheaterTrimValve.initCharacteristicAdvanced(230, 6e6, 1.2e4);
 
-        // So we have R = 2.2e4 and U = 6e6 Pa describing the system, use the 
-        // advanced characteristic on the valve to get a linear behavior.
+        // The trim valve sets the steam flow for warming up the reheater,
+        // while both steam valves are kept in manual at 10 %. Its
+        // characteristic is therefore designed for this warm up path, in
+        // which the drums at 65.0 barabs drive the steam into the cold primary
+        // side at about 0.5 barabs through the parallel steam valves (93000 at
+        // 10 %) and the trip valve (1400), so that U = 64.5 bar and
+        // R = 94400. Because of the exponent 2, the flow in this path follows
+        // 59.454 kg/s * (s / 100)^2, which gives about 10 kg/s at 41 %
+        // opening, while the resistance at full opening stays at 14087 and
+        // the full load does not change. Up to about 40 %, the trim valve
+        // dominates the path, so that the warm up flow hardly depends on the
+        // exact position of the steam valves.
+        turbineReheaterTrimValve.initCharacteristicAdvanced(
+                59.454, 64.5e5, 94400, 2.0);
+
+        // The advanced characteristic of the steam valves assumes U = 5e6 Pa
+        // and R = 1.4e4 per valve, whereas each valve of the parallel pair
+        // sees twice the series resistance of trip and trim valve (30974 with
+        // an open trim valve) and 62.3 bar at full load, so that the steam
+        // valves are not linear in their actual path.
         for (int idx = 0; idx < 2; idx++) {
             turbineReheaterSteamValve[idx].initCharacteristicAdvanced(
                     250, 5e6, 1.4e4);
@@ -2762,6 +2927,33 @@ public class ThermalLayout extends Subsystem implements Runnable {
             eccsPvValve[1][idx].initCharacteristicSimple(2000);
         }
 
+        // Static masses of all elements with a variable mass. The static mass
+        // always takes part in the mixing of temperature or heat energy, so
+        // that a vessel which runs empty or gets a negative mass by an
+        // overshoot of the model does not stop the simulation. It represents
+        // a residual water layer of 1 cm on the base area of each vessel,
+        // which is 10 kg per m^2, so that it stays small compared to the
+        // normal content but large compared to the flows of a single step.
+        // The ECCS vessels have no base area, so 1 % of their total volume of
+        // 25 m^3 is used. The evaporators of the reactor core set their static
+        // mass themselves with setThermalDimension.
+        for (int idx = 0; idx < 2; idx++) {
+            loopSteamDrum[idx].setStaticMass(200); // 20 m^2
+            deaerator[idx].setStaticMass(400); // 40 m^2
+            auxCondensers[idx].getPrimarySideReservoir()
+                    .setStaticMass(40); // 4 m^2
+            eccsPressureVessel[idx].setStaticMass(250); // 1 % of 25 m^3
+        }
+        for (int idx = 0; idx < 3; idx++) {
+            preheater[idx].getPrimarySideReservoir()
+                    .setStaticMass(20); // 2 m^2
+        }
+        hotwell.getPrimarySideReservoir().setStaticMass(600); // 60 m^2
+        turbineReheater.getPrimarySideReservoir()
+                .setStaticMass(250); // 25 m^2
+        bubblerPool.setStaticMass(4000); // 400 m^2
+        makeupStorage.setStaticMass(1000); // 100 m^2 from time constant
+
         // Both pumps should be able to press against the full
         // reactor pressure so they use same characteristic pressure like the
         // feedwater pumps
@@ -2772,6 +2964,17 @@ public class ThermalLayout extends Subsystem implements Runnable {
 
         // </editor-fold>
         turbine.initElementProperties();
+        
+        // Material Layer: This transports properties through the fluid and gets
+        // added on top. Materials are abstract and made to represent values and
+        // situations that occur during operation and accidents. There is a 
+        // total of 5 elements: gas, salt, corrosion, activation and fission.
+        // Two values are measured: Radiation and conductance. Those are made 
+        // from material concentration as follows:
+        // Conductivity: 0.055 + gas + salt + corrosion
+        // Radiation: 0.1 + activation + fission + 200 * corrosion
+        
+        
         // <editor-fold defaultstate="collapsed" desc="Set Initial conditions">
         // Makeup storage has 2 meters fill level initially, quite low:
         // ... but use 6.5 as long as there's no fill thing implemented:
@@ -2920,6 +3123,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
             runner.submit(deaeratorSteamInRegValve[idx]);
             runner.submit(deaeratorSteamFromMain[idx]);
             runner.submit(deaeratorDrain[idx]);
+            runner.submit(deaeratorVent[idx]);
         }
         for (int idx = 0; idx < 2; idx++) {
             for (int jdx = 0; jdx < 2; jdx++) {
@@ -2931,6 +3135,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
 
         for (int idx = 0; idx < 2; idx++) {
             runner.submit(feedwaterSparePumpOutValve[idx]);
+            runner.submit(feedwaterMinFlowValve[idx]);
             runner.submit(feedwaterStartupReductionValve[idx]);
         }
         for (int idx = 0; idx < 2; idx++) {
@@ -2977,6 +3182,8 @@ public class ThermalLayout extends Subsystem implements Runnable {
             runner.submit(ejectorMainFlowOut[idx]);
         }
         runner.submit(ejectorMainBypass);
+        runner.submit(condensationMinFlowValve);
+        runner.submit(condensationBoosterBypass);
         for (int idx = 0; idx < 3; idx++) {
             runner.submit(preheaterCondensateValve[idx]);
         }
@@ -4640,6 +4847,58 @@ public class ThermalLayout extends Subsystem implements Runnable {
         pressureReliefValveToEnvironment[1].initSafeOpenAlarmMessage(
                 "PRV2toEnvironment", alarmManager);
 
+        // Temperature alarms of all pumps, whose upper limit also trips the
+        // pump. The limits have to lie above the highest operating temperature
+        // of the pumped water, because the pump housing is about 5 K warmer
+        // than the water at nominal flow and even warmer at low flow, so the
+        // pumps are grouped by the temperature of the water they pump.
+        // Cold group: Condensate storage, cooling water and condensate from
+        // the hotwell with up to about 50 °C.
+        List<AbstractThermalPump> coldPumps = new ArrayList<>();
+        coldPumps.addAll(List.of(makeupPumps));
+        coldPumps.addAll(List.of(eccsCcsPump));
+        coldPumps.add(eccsPvFillPump);
+        coldPumps.add(coolantAuxPump);
+        coldPumps.addAll(List.of(coolantMainPumps));
+        coldPumps.addAll(List.of(condensationHotwellPump));
+        coldPumps.addAll(List.of(condensationCondensatePump));
+        for (AbstractThermalPump pump : coldPumps) {
+            pump.setTemperatureAlarmLimits(80.0, 95.0, 110.0);
+            pump.registerAlarm(alarmManager, alarmUpdater);
+        }
+        // Warm group: Condensate of the auxiliary condensers and water of the
+        // bubbler pool with up to about 100 °C.
+        List<AbstractThermalPump> warmPumps = new ArrayList<>();
+        warmPumps.addAll(List.of(auxCondPumps));
+        warmPumps.addAll(List.of(bubblerSprinklerPump));
+        warmPumps.addAll(List.of(eccsPspPump));
+        for (AbstractThermalPump pump : warmPumps) {
+            pump.setTemperatureAlarmLimits(120.0, 135.0, 150.0);
+            pump.registerAlarm(alarmManager, alarmUpdater);
+        }
+        // Feedwater group: Water from the deaerators, whose MAX1 alarm is at
+        // 180 °C.
+        List<AbstractThermalPump> feedwaterPumps = new ArrayList<>();
+        for (ThermalHeatFluidPump[] pumps : feedwaterPump) {
+            feedwaterPumps.addAll(List.of(pumps));
+        }
+        feedwaterPumps.add(feedwaterPump3);
+        for (AbstractThermalPump pump : feedwaterPumps) {
+            pump.setTemperatureAlarmLimits(195.0, 210.0, 225.0);
+            pump.registerAlarm(alarmManager, alarmUpdater);
+        }
+        // Loop group: Water from the steam drums, which has a saturation
+        // temperature of about 289 °C at the MAX2 drum pressure of 74 bar.
+        List<AbstractThermalPump> loopPumps = new ArrayList<>();
+        for (ThermalHeatFluidPump[] pumps : loopMcpAssembly) {
+            loopPumps.addAll(List.of(pumps));
+        }
+        loopPumps.addAll(List.of(blowdownCooldownPumps));
+        for (AbstractThermalPump pump : loopPumps) {
+            pump.setTemperatureAlarmLimits(305.0, 315.0, 325.0);
+            pump.registerAlarm(alarmManager, alarmUpdater);
+        }
+
         // </editor-fold>
         // <editor-fold defaultstate="collapsed" desc="Safety">
         // Safety is used as an industry term here without actually beeing safe 
@@ -5388,6 +5647,59 @@ public class ThermalLayout extends Subsystem implements Runnable {
                 coolantSinkNode.getFlow(coolantSink));
         outputValues.setParameterValue("Coolant#OutTemperature",
                 coolantSinkNode.getTemperature() - 273.15);
+        // Flows and outlet temperatures of the coolant consumers for the
+        // coolant mnemonic. The valve between the main and the aux node is
+        // connected from the aux node to the main node, so its flow is
+        // negated to show the supply of the aux node by the main pumps as a
+        // positive value. The subtraction from 0.0 avoids a negative zero for
+        // a closed valve, which would be displayed as "-0". LLM code
+        // generated with Claude Opus 5.5.
+        outputValues.setParameterValue("Coolant#AuxPumpFlow",
+                coolantAuxPump.getDischargeValve().getFlow());
+        double coolantMainPumpsFlow = 0.0;
+        for (ThermalHeatFluidPumpSimple pump : coolantMainPumps) {
+            coolantMainPumpsFlow += pump.getDischargeValve().getFlow();
+        }
+        outputValues.setParameterValue("Coolant#MainPumpsFlow",
+                coolantMainPumpsFlow);
+        outputValues.setParameterValue("Coolant#MainToAuxFlow",
+                0.0 - coolantMainToAux.getValveElement().getFlow());
+        outputValues.setParameterValue("CircCoolant#CondenserFlow",
+                condenserCoolantCollector.getFlow());
+        for (int idx = 0; idx < 2; idx++) {
+            outputValues.setParameterValue(
+                    "AuxCond" + (idx + 1) + "#CoolantFlow",
+                    auxCondCoolantValve[idx].getValveElement().getFlow());
+            outputValues.setParameterValue(
+                    "AuxCond" + (idx + 1) + "#CoolantOutTemp",
+                    auxCondensers[idx].getHeatNode(
+                            PhasedCondenserNoMass.SECONDARY_OUT)
+                            .getTemperature() - 273.15);
+            outputValues.setParameterValue(
+                    "Bubbler" + (idx + 1) + "#SprinklerCoolantFlow",
+                    bubblerSprinklerCoolerValve[idx].getValveElement()
+                            .getFlow());
+            outputValues.setParameterValue(
+                    "Bubbler" + (idx + 1) + "#SprinklerCoolantOutTemp",
+                    getCoolerOutTemperature(
+                            bubblerSprinklerCooler[idx].getSecondarySide()));
+            outputValues.setParameterValue(
+                    "ECCS" + (idx + 1) + "#DrainCoolerCoolantFlow",
+                    eccsDrainCoolerValve[idx].getValveElement().getFlow());
+            outputValues.setParameterValue(
+                    "ECCS" + (idx + 1) + "#DrainCoolerCoolantOutTemp",
+                    getCoolerOutTemperature(
+                            eccsDrainCooler[idx].getSecondarySide()));
+        }
+        for (int idx = 0; idx < 3; idx++) {
+            outputValues.setParameterValue(
+                    "ECCS" + (idx + 1) + "#PspCoolantFlow",
+                    eccsPspCoolantValve[idx].getValveElement().getFlow());
+            outputValues.setParameterValue(
+                    "ECCS" + (idx + 1) + "#PspCoolantOutTemp",
+                    getCoolerOutTemperature(
+                            eccsPspCooler[idx].getSecondarySide()));
+        }
         for (int idx = 0; idx < 2; idx++) {
             // -20 cm = 0 kg, 0 cm = 10.000 kg - as with RxModel
             outputValues.setParameterValue("Loop" + (idx + 1) + "#DrumLevel",
@@ -6014,6 +6326,9 @@ public class ThermalLayout extends Subsystem implements Runnable {
                 if (feedwaterStartupReductionValve[idx].handleAction(ac)) {
                     return;
                 }
+                if (feedwaterMinFlowValve[idx].handleAction(ac)) {
+                    return;
+                }
             }
         } else if (ac.getPropertyName().startsWith("Deaerator")) {
             setpointDAPressure[0].handleAction(ac);
@@ -6026,6 +6341,8 @@ public class ThermalLayout extends Subsystem implements Runnable {
             deaeratorSteamInRegValve[1].handleAction(ac);
             deaeratorSteamFromMain[0].handleAction(ac);
             deaeratorSteamFromMain[1].handleAction(ac);
+            deaeratorVent[0].handleAction(ac);
+            deaeratorVent[1].handleAction(ac);
 
         } else if (ac.getPropertyName().startsWith("AuxCond")) {
             for (int idx = 0; idx < 2; idx++) {
@@ -6046,6 +6363,8 @@ public class ThermalLayout extends Subsystem implements Runnable {
             for (int idx = 0; idx < 2; idx++) {
                 condensationValveToDA[idx].handleAction(ac);
             }
+            condensationMinFlowValve.handleAction(ac);
+            condensationBoosterBypass.handleAction(ac);
         } else if (ac.getPropertyName().startsWith("Ejector")) {
             for (int idx = 0; idx < 2; idx++) {
                 ejectorStartup[idx].handleAction(ac);
@@ -6258,6 +6577,34 @@ public class ThermalLayout extends Subsystem implements Runnable {
         // loading. Alarms will be cleared and as those alarm value monitors 
         // work on monitoring changes only, they need to be triggered here.
         alarmUpdater.clearAlarmUpdaters();
+    }
+
+    /**
+     * Returns the temperature of the coolant that leaves a cooler into the
+     * common sink node of the coolant system. The sprinkler coolers, the
+     * coolers of the PSP pumps and the drum drain coolers have no outlet node
+     * of their own, so that the temperature of the sink node would be the
+     * mixed temperature of all consumers. The node holds the temperature of
+     * the flow from each connected element, which is the outlet temperature of
+     * that cooler. Without a flow through the cooler, the node has no
+     * temperature for it, and the temperature of the coolant origin is
+     * returned instead, because the standing water takes the temperature of
+     * the coolant supply. Called from run to set the output values of the
+     * coolant mnemonic.
+     *
+     * LLM code generated with Claude Opus 5.5
+     *
+     * @param coolerSecondarySide secondary side of the cooler, which is the
+     * element that is connected to the sink node
+     * @return outlet temperature in °C
+     */
+    private double getCoolerOutTemperature(AbstractElement coolerSecondarySide) {
+        if (coolantSinkNode.temperatureUpdated(coolerSecondarySide)
+                && !coolantSinkNode.noTemperature(coolerSecondarySide)) {
+            return coolantSinkNode.getTemperature(coolerSecondarySide)
+                    - 273.15;
+        }
+        return coolantOriginNode.getTemperature() - 273.15;
     }
 
     public void registerReactor(ReactorCore core) {

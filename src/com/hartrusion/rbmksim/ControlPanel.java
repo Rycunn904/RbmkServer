@@ -176,6 +176,7 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemCondensation = new javax.swing.JMenuItem();
         jMenuItemPreheaters = new javax.swing.JMenuItem();
         jMenuItemGenerator = new javax.swing.JMenuItem();
+        jSeparator13 = new javax.swing.JPopupMenu.Separator();
         jMenuItemCoolant = new javax.swing.JMenuItem();
         jMenuMnemonics = new javax.swing.JMenu();
         jMenuItemMnemonicBlowdown = new javax.swing.JMenuItem();
@@ -187,6 +188,7 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemMnemonicTurbine = new javax.swing.JMenuItem();
         jMenuItemMnemonicCondensation = new javax.swing.JMenuItem();
         jMenuItemMnemonicPreheaters = new javax.swing.JMenuItem();
+        jMenuItemMnemonicCoolant = new javax.swing.JMenuItem();
         jMenuDiagrams = new javax.swing.JMenu();
         jMenuNeutronFlux = new javax.swing.JMenuItem();
         jMenuGlobalControl = new javax.swing.JMenuItem();
@@ -355,6 +357,7 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemGenerator.setText("Generator");
         jMenuItemGenerator.addActionListener(this::jMenuItemGeneratorActionPerformed);
         jMenuControls.add(jMenuItemGenerator);
+        jMenuControls.add(jSeparator13);
 
         jMenuItemCoolant.setText("Coolant");
         jMenuItemCoolant.addActionListener(this::jMenuItemCoolantActionPerformed);
@@ -399,6 +402,10 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemMnemonicPreheaters.setText("Preheaters");
         jMenuItemMnemonicPreheaters.addActionListener(this::jMenuItemMnemonicPreheatersActionPerformed);
         jMenuMnemonics.add(jMenuItemMnemonicPreheaters);
+
+        jMenuItemMnemonicCoolant.setText("Coolant");
+        jMenuItemMnemonicCoolant.addActionListener(this::jMenuItemMnemonicCoolantActionPerformed);
+        jMenuMnemonics.add(jMenuItemMnemonicCoolant);
 
         jMenuBar1.add(jMenuMnemonics);
 
@@ -892,6 +899,17 @@ public class ControlPanel extends javax.swing.JFrame implements
         // if theres no active frame, generate it and make it known here.
         initializeMnemonic(new PanelMnemonicPreheaters(), "Preheaters");
     }//GEN-LAST:event_jMenuItemMnemonicPreheatersActionPerformed
+
+    private void jMenuItemMnemonicCoolantActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemMnemonicCoolantActionPerformed
+        // Check if there is already an active frame using the slected class
+        for (InternalFrameMnemonic mf : mnemonics) {
+            if (mf.getPanelName().equals("Coolant")) {
+                return;
+            }
+        }
+        // if theres no active frame, generate it and make it known here.
+        initializeMnemonic(new PanelMnemonicCoolant(), "Coolant");
+    }//GEN-LAST:event_jMenuItemMnemonicCoolantActionPerformed
 
     private void jMenuNeutronFluxActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuNeutronFluxActionPerformed
         // Check if there is already an active frame using the desired class
@@ -1816,6 +1834,7 @@ public class ControlPanel extends javax.swing.JFrame implements
     private javax.swing.JMenuItem jMenuItemMnemonicAuxCondenser;
     private javax.swing.JMenuItem jMenuItemMnemonicBlowdown;
     private javax.swing.JMenuItem jMenuItemMnemonicCondensation;
+    private javax.swing.JMenuItem jMenuItemMnemonicCoolant;
     private javax.swing.JMenuItem jMenuItemMnemonicDeaerators;
     private javax.swing.JMenuItem jMenuItemMnemonicFeedwater;
     private javax.swing.JMenuItem jMenuItemMnemonicLoop1;
@@ -1864,6 +1883,7 @@ public class ControlPanel extends javax.swing.JFrame implements
     private javax.swing.JPopupMenu.Separator jSeparator1;
     private javax.swing.JPopupMenu.Separator jSeparator10;
     private javax.swing.JPopupMenu.Separator jSeparator11;
+    private javax.swing.JPopupMenu.Separator jSeparator13;
     private javax.swing.JPopupMenu.Separator jSeparator2;
     private javax.swing.JPopupMenu.Separator jSeparator3;
     private javax.swing.JSeparator jSeparator4;
