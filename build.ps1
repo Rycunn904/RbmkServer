@@ -9,7 +9,7 @@ $DistOutput    = Join-Path $SimRoot "dist_output"
 $UnityServerDir = "C:\Users\CatBo\RBMK_3D\Assets\StreamingAssets\RbmkServer"
 
 Write-Host "==========================================" -ForegroundColor Cyan
-Write-Host "   RBMK 0.4.7 Full Multi-Repo Build       " -ForegroundColor Cyan
+Write-Host "   RBMK 0.4.8 Full Multi-Repo Build       " -ForegroundColor Cyan
 Write-Host "==========================================" -ForegroundColor Cyan
 
 # [1/8] Clean build directories
@@ -148,4 +148,4 @@ foreach ($dir in @($BuildTmp)) {
     if (Test-Path $dir) { Remove-Item -Path $dir -Recurse -Force }
 }
 
-Write-Host "`n[8/8] Build Complete! RbmkServer.exe is updated with 0.4.7 + Multiplayer." -ForegroundColor Cyan
+Write-Host "`n[8/8] Build Complete! RbmkServer.exe is updated with 0.4.8 + Multiplayer." -ForegroundColor Cyan
