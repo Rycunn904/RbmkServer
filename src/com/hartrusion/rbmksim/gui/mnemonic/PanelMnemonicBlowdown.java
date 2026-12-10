@@ -26,7 +26,7 @@ import com.hartrusion.mvc.UpdateReceiver;
  *
  * @author Viktor Alexander Hartung
  */
-public class PanelMnemonicBlowdown extends javax.swing.JPanel implements UpdateReceiver {
+public class PanelMnemonicBlowdown extends com.hartrusion.util.JPanelScaleable implements UpdateReceiver {
 
     /**
      * Creates new form PanelMnemonicBlowdown
@@ -89,7 +89,8 @@ public class PanelMnemonicBlowdown extends javax.swing.JPanel implements UpdateR
         jLabelToDrum7 = new javax.swing.JLabel();
         jLabelToDrum8 = new javax.swing.JLabel();
         jLabelToDrum9 = new javax.swing.JLabel();
-        jLabelBackground = new javax.swing.JLabel();
+        jLabelReadingReturnConductivity = new javax.swing.JLabel();
+        mnemonicBackground = new com.hartrusion.rbmksim.gui.mnemonic.MnemonicBlowdownBackground();
 
         setMaximumSize(new java.awt.Dimension(324, 460));
         setMinimumSize(new java.awt.Dimension(324, 460));
@@ -327,13 +328,18 @@ public class PanelMnemonicBlowdown extends javax.swing.JPanel implements UpdateR
         jLabelToDrum9.setText("Drain");
         add(jLabelToDrum9, new org.netbeans.lib.awtextra.AbsoluteConstraints(294, 110, 34, -1));
 
-        jLabelBackground.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/hartrusion/rbmksim/gui/mnemonic/MnemonicBlowdown.png"))); // NOI18N
-        add(jLabelBackground, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, -1, -1));
+        jLabelReadingReturnConductivity.setBackground(new java.awt.Color(77, 69, 27));
+        jLabelReadingReturnConductivity.setFont(new java.awt.Font("Monospaced", 1, 10)); // NOI18N
+        jLabelReadingReturnConductivity.setForeground(new java.awt.Color(231, 255, 166));
+        jLabelReadingReturnConductivity.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+        jLabelReadingReturnConductivity.setText("__,_ µS/cm");
+        jLabelReadingReturnConductivity.setOpaque(true);
+        add(jLabelReadingReturnConductivity, new org.netbeans.lib.awtextra.AbsoluteConstraints(86, 53, 76, 16));
+        add(mnemonicBackground, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, -1, -1));
     }// </editor-fold>//GEN-END:initComponents
 
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
-    private javax.swing.JLabel jLabelBackground;
     private javax.swing.JLabel jLabelCoolerSecondaryFlow;
     private javax.swing.JLabel jLabelCoolerSecondaryOutTemp;
     private javax.swing.JLabel jLabelReadingCoolantValve;
@@ -345,6 +351,7 @@ public class PanelMnemonicBlowdown extends javax.swing.JPanel implements UpdateR
     private javax.swing.JLabel jLabelReadingInTemperature;
     private javax.swing.JLabel jLabelReadingRegenPrimaryOutTemp;
     private javax.swing.JLabel jLabelReadingRegenSecondaryOutTemp;
+    private javax.swing.JLabel jLabelReadingReturnConductivity;
     private javax.swing.JLabel jLabelReadingReturnValve1;
     private javax.swing.JLabel jLabelReadingReturnValve2;
     private javax.swing.JLabel jLabelReadingTreatmentOutTemp;
@@ -359,6 +366,7 @@ public class PanelMnemonicBlowdown extends javax.swing.JPanel implements UpdateR
     private javax.swing.JLabel jLabelToDrum7;
     private javax.swing.JLabel jLabelToDrum8;
     private javax.swing.JLabel jLabelToDrum9;
+    private com.hartrusion.rbmksim.gui.mnemonic.MnemonicBlowdownBackground mnemonicBackground;
     private com.hartrusion.rbmksim.gui.mnemonic.Pump pump1;
     private com.hartrusion.rbmksim.gui.mnemonic.Pump pump2;
     private com.hartrusion.rbmksim.gui.mnemonic.Valve valveCoolantIn;

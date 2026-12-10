@@ -25,7 +25,7 @@ import java.beans.PropertyChangeEvent;
  *
  * @author Viktor Alexander Hartung
  */
-public class PanelMnemonicPreheaters extends javax.swing.JPanel implements UpdateReceiver {
+public class PanelMnemonicPreheaters extends com.hartrusion.util.JPanelScaleable implements UpdateReceiver {
 
     /**
      * Creates new form PanelMnemonicPreheaters
@@ -71,7 +71,8 @@ public class PanelMnemonicPreheaters extends javax.swing.JPanel implements Updat
         jLabelReadingReheater1SteamFlow = new javax.swing.JLabel();
         jLabelReadingReheater2SteamFlow = new javax.swing.JLabel();
         jLabelReadingReheater3SteamFlow = new javax.swing.JLabel();
-        jLabelBackground = new javax.swing.JLabel();
+        jLabelReadingCondensateConductivity = new javax.swing.JLabel();
+        mnemonicBackground = new com.hartrusion.rbmksim.gui.mnemonic.MnemonicPreheatersBackground();
 
         setMaximumSize(new java.awt.Dimension(480, 180));
         setMinimumSize(new java.awt.Dimension(480, 180));
@@ -264,8 +265,14 @@ public class PanelMnemonicPreheaters extends javax.swing.JPanel implements Updat
         jLabelReadingReheater3SteamFlow.setOpaque(true);
         add(jLabelReadingReheater3SteamFlow, new org.netbeans.lib.awtextra.AbsoluteConstraints(24, 32, 64, 16));
 
-        jLabelBackground.setIcon(new javax.swing.ImageIcon(getClass().getResource("/com/hartrusion/rbmksim/gui/mnemonic/MnemonicPreheaters.png"))); // NOI18N
-        add(jLabelBackground, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, -1, -1));
+        jLabelReadingCondensateConductivity.setBackground(new java.awt.Color(77, 69, 27));
+        jLabelReadingCondensateConductivity.setFont(new java.awt.Font("Monospaced", 1, 10)); // NOI18N
+        jLabelReadingCondensateConductivity.setForeground(new java.awt.Color(231, 255, 166));
+        jLabelReadingCondensateConductivity.setHorizontalAlignment(javax.swing.SwingConstants.CENTER);
+        jLabelReadingCondensateConductivity.setText("__,_ µS/cm");
+        jLabelReadingCondensateConductivity.setOpaque(true);
+        add(jLabelReadingCondensateConductivity, new org.netbeans.lib.awtextra.AbsoluteConstraints(400, 30, 76, 16));
+        add(mnemonicBackground, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, -1, -1));
     }// </editor-fold>//GEN-END:initComponents
 
 
@@ -274,7 +281,7 @@ public class PanelMnemonicPreheaters extends javax.swing.JPanel implements Updat
     private javax.swing.JLabel jLabe3;
     private javax.swing.JLabel jLabe4;
     private javax.swing.JLabel jLabe5;
-    private javax.swing.JLabel jLabelBackground;
+    private javax.swing.JLabel jLabelReadingCondensateConductivity;
     private javax.swing.JLabel jLabelReadingCondensateValve1;
     private javax.swing.JLabel jLabelReadingCondensateValve2;
     private javax.swing.JLabel jLabelReadingCondensateValve3;
@@ -293,6 +300,7 @@ public class PanelMnemonicPreheaters extends javax.swing.JPanel implements Updat
     private javax.swing.JLabel jLabelReadingTurbineLPTap1Pressure;
     private javax.swing.JLabel jLabelReadingTurbineLPTap2Pressure;
     private javax.swing.JLabel jLabelReadingTurbineLPTap3Pressure;
+    private com.hartrusion.rbmksim.gui.mnemonic.MnemonicPreheatersBackground mnemonicBackground;
     private com.hartrusion.rbmksim.gui.mnemonic.Valve valveCondensate1;
     private com.hartrusion.rbmksim.gui.mnemonic.Valve valveCondensate2;
     private com.hartrusion.rbmksim.gui.mnemonic.Valve valveCondensate3;

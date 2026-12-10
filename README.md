@@ -15,5 +15,4 @@ In accordance with the **GNU General Public License v3.0** (`LICENSE`), the comp
 - **Unity 3D Front-End (Separate Application):** The Unity 3D control room client is an independent, proprietary application. It does not link against, embed, or derive from `RbmkSimulator` source code or Java libraries; it runs as a separate process and communicates strictly over standard TCP/UDP network sockets.
 
 ## Development Progress
-You can check the development process here
-[Google Sheet](https://docs.google.com/spreadsheets/d/1Ohx5vPYaXW87bu8oIg96QSVya5SeWdj73yM6CiKyNyY/edit?usp=sharing)
+You can check the development process here [Google Sheet](https://docs.google.com/spreadsheets/d/1Ohx5vPYaXW87bu8oIg96QSVya5SeWdj73yM6CiKyNyY/edit?usp=sharing)
