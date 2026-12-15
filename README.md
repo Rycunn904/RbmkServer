@@ -16,3 +16,5 @@ In accordance with the **GNU General Public License v3.0** (`LICENSE`), the comp
 
 ## Development Progress
 You can check the development process here [Google Sheet](https://docs.google.com/spreadsheets/d/1Ohx5vPYaXW87bu8oIg96QSVya5SeWdj73yM6CiKyNyY/edit?usp=sharing)
+
+Current RbmkSimulator build: [v0.4.9](https://github.com/hartrusion/RbmkSimulator/releases/tag/v0.4.9)
