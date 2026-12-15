@@ -573,6 +573,35 @@ public class ThermalLayout extends Subsystem implements Runnable {
     private final Integrator[][] mcpCavitaionState = new Integrator[2][4];
     private final double[] mcpCavitaionTemperatureDiff = new double[2];
 
+    /**
+     * Cavitation state of each booster pump, which only rises while the pump
+     * is in operation and the absolute pressure at its suction node is
+     * negative. In contrast to the MCPs, the state does not depend on the
+     * amount of the pressure, but rises with a constant rate from a start
+     * value, so that the HIGH1 alarm comes after about 3 s and the pump is
+     * tripped by the MAX1 alarm after 20 s.
+     */
+    private final Integrator[] boosterCavitationState = new Integrator[3];
+
+    /**
+     * Value to which the cavitation state of a booster pump jumps when the
+     * cavitation begins.
+     */
+    private static final double BOOSTER_CAVITATION_START_VALUE = 5.0;
+
+    /**
+     * Rise of the cavitation state of a booster pump per second while the
+     * pump cavitates, which reaches the MAX1 alarm at 40 after 20 s.
+     */
+    private static final double BOOSTER_CAVITATION_RISE
+            = (40.0 - BOOSTER_CAVITATION_START_VALUE) / 20.0;
+
+    /**
+     * Decrease of the cavitation state of a booster pump per second without
+     * cavitation.
+     */
+    private static final double BOOSTER_CAVITATION_DECREASE = 20.0;
+
     ThermalLayout() {
         // calculate linear factor for pressure setpoint y=m(x-x1)+y1
         // with m = (y2-y1)/(x2-x1) with x power and y pressure
@@ -1444,6 +1473,9 @@ public class ThermalLayout extends Subsystem implements Runnable {
             for (int jdx = 0; jdx < 4; jdx++) {
                 mcpCavitaionState[idx][jdx] = new Integrator();
             }
+        }
+        for (int idx = 0; idx < 3; idx++) {
+            boosterCavitationState[idx] = new Integrator();
         }
     }
 
@@ -3290,7 +3322,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
         setpointDrumPressure.setLowerLimit(1.0);
         setpointDrumPressure.setUpperLimit(72.0);
         setpointDrumPressure.setMaxRate(0.3);
-        setpointDrumPressureOffset.setLowerLimit(-5.0);
+        setpointDrumPressureOffset.setLowerLimit(-60.0);
         setpointDrumPressureOffset.setUpperLimit(15.0);
         setpointDrumPressureOffset.setMaxRate(5.0);
 
@@ -3701,11 +3733,40 @@ public class ThermalLayout extends Subsystem implements Runnable {
                         - reheaterOutTemperature;
             }
         });
+        // Reheater valves also get an adaption so they will try to run towards 
+        // the same opening value. The main valves do not have this, they will
+        // regulate the pressure primarily. A slow adaption gain will ensure 
+        // this does not do that much of work but with both reheater valves in 
+        // same positions, the pressure control of the main valve will also 
+        // tend to go in same positions if power generation is the same on 
+        // both sides.
+        ((PIControl) turbineReheaterSteamValve[0].getController())
+                .addIntegralAdaptionProvider(
+                        new DoubleSupplier() {
+                    @Override
+                    public double getAsDouble() {
+                        return 7.0 * getPosDiffForBalance(
+                                turbineReheaterSteamValve[0],
+                                turbineReheaterSteamValve[1]);
+                    }
+                });
+        ((PIControl) turbineReheaterSteamValve[1].getController())
+                .addIntegralAdaptionProvider(
+                        new DoubleSupplier() {
+                    @Override
+                    public double getAsDouble() {
+                        return 7.0 * getPosDiffForBalance(
+                                turbineReheaterSteamValve[1],
+                                turbineReheaterSteamValve[0]);
+                    }
+                });
+
+        
         for (int idx = 0; idx < 2; idx++) {
             ((PIControl) turbineReheaterSteamValve[idx].getController())
-                    .setParameterK(0.05);
+                    .setParameterK(0.2); // 0.05 is stable but too slow
             ((PIControl) turbineReheaterSteamValve[idx].getController())
-                    .setParameterTN(5);
+                    .setParameterTN(3);
         }
 
         turbineReheaterCondensateDrain.getController().addInputProvider(
@@ -4279,6 +4340,33 @@ public class ThermalLayout extends Subsystem implements Runnable {
         });
         am.registerAlarmManager(alarmManager);
         alarmUpdater.submit(am);
+
+        // Booster pump cavitation, which uses the artificial state of
+        // boosterCavitationState. The trip works like the one of the MCPs.
+        for (int idx = 0; idx < 3; idx++) {
+            final int pumpIndex = idx;
+            am = new ValueAlarmMonitor();
+            am.setName("Condensation" + (idx + 1)
+                    + "#CondensatePumpCavitation");
+            am.addInputProvider(()
+                    -> boosterCavitationState[pumpIndex].getOutput());
+            am.defineAlarm(40.0, AlarmState.MAX1);
+            am.defineAlarm(25.0, AlarmState.HIGH2);
+            am.defineAlarm(10.0, AlarmState.HIGH1);
+            am.addAlarmAction(new AlarmAction(AlarmState.MAX1) {
+                @Override
+                public void run() {
+                    // set the output to max so the MAX1 error will stay for
+                    // some more seconds.
+                    boosterCavitationState[pumpIndex].forceOutputValue(100);
+                    condensationCondensatePump[pumpIndex].operateStopPump();
+                    condensationCondensatePump[pumpIndex]
+                            .operateCloseDischargeValve();
+                }
+            });
+            am.registerAlarmManager(alarmManager);
+            alarmUpdater.submit(am);
+        }
 
         // This does not fire of any safety stuff but requires the operator to
         // correctly set the valves, for example, when taking water from the
@@ -4971,11 +5059,13 @@ public class ThermalLayout extends Subsystem implements Runnable {
                     -> !alarmManager.isAlarmActive(
                             "DA2Level", AlarmState.MIN2));
         }
-        // Do not allow direct connections between hotwell with spare pump
+        // Both suction valves of the spare pump connect the two deaerators
+        // with each other, which pushes water from one deaerator into the
+        // other if their pressures differ.
         feedwaterSparePumpInValve[0].addSafeClosedProvider(()
-                -> feedwaterSparePumpInValve[1].getOpening() <= 1.0);
+                -> isSparePumpInValveSafeToOpen(0));
         feedwaterSparePumpInValve[1].addSafeClosedProvider(()
-                -> feedwaterSparePumpInValve[0].getOpening() <= 1.0);
+                -> isSparePumpInValveSafeToOpen(1));
 
         // Prevent backflow to feedwater pumps on SCRAM if pressure builds up,
         // this is very uncommon but for simulation of catastrophic events we 
@@ -5341,6 +5431,13 @@ public class ThermalLayout extends Subsystem implements Runnable {
                 mcpCavitaionState[idx][jdx].setTi(8.0);
             }
         }
+        // With Ti = 1 s, the input of the booster cavitation states is their
+        // change per second.
+        for (int idx = 0; idx < 3; idx++) {
+            boosterCavitationState[idx].setMaxOutput(100);
+            boosterCavitationState[idx].setMinOutput(0);
+            boosterCavitationState[idx].setTi(1.0);
+        }
     }
 
     @Override
@@ -5566,6 +5663,15 @@ public class ThermalLayout extends Subsystem implements Runnable {
 
                 mcpCavitaionState[idx][jdx].run();
             }
+        }
+
+        // Booster pump cavitation: The booster pumps cavitate when the
+        // absolute pressure at their common suction node is negative, which
+        // happens when they run without the hotwell pumps pressing the
+        // condensate to them through the ejectors or the ejector bypass.
+        for (int idx = 0; idx < 3; idx++) {
+            updateBoosterCavitationState(idx,
+                    condensationBoosterPumpIn.getEffort());
         }
 
         // Get the temperature on the steam reheater out - problem is, that this
@@ -6061,47 +6167,6 @@ public class ThermalLayout extends Subsystem implements Runnable {
     }
 
     /**
-     * Called from reactor core on explosion, after the explosion the thermal
-     * layout will no longer be updated so this is used to make certain set
-     * operations.
-     */
-    public void reactorExplosion() {
-        for (int idx = 0; idx < 2; idx++) {
-            outputValues.setParameterValue("Loop" + (idx + 1) + "#DrumLevel",
-                    - 115);
-            outputValues.setParameterValue("Loop" + (idx + 1) + "#DrumPressure",
-                    0.0);
-            outputValues.setParameterValue("Main" + (idx + 1)
-                    + "#SteamFromDrumFlow",0.0);
-            outputValues.setParameterValue(
-                    "Loop" + (idx + 1) + "#McpInPressure", 0.0);
-            outputValues.setParameterValue(
-                    "Loop" + (idx + 1) + "#FuelInPressure", 0.0);
-            outputValues.setParameterValue(
-                    "Loop" + (idx + 1) + "#McpCooldown", 0.0);
-            outputValues.setParameterValue(
-                    "Loop" + (idx + 1) + "#DownFlow", 0.0);
-            outputValues.setParameterValue("Loop" + (idx + 1)
-                    + "#BlowdownFlowToFeedwaterIn", 0.0);
-            outputValues.setParameterValue("Feedwater" + (idx + 1) + "#Flow",
-                    0.0);
-            outputValues.setParameterValue(
-                    "Deaerator" + (idx + 1) + "#Pressure", 0.0);
-            outputValues.setParameterValue("Deaerator" + (idx + 1)
-                    + "#FeedFlow", 0.0);
-            outputValues.setParameterValue("Deaerator" + (idx + 1)
-                    + "#SteamFlow", 0.0);
-        }
-    }
-
-    /**
-     * After core explosion, some components remain available.
-     */
-    public void runAftermath() {
-
-    }
-
-    /**
      * A helper function for control loops. If two parallel valves are on auto
      * mode, it is preferred for them to be on the same position. This function
      * can be called from the control loop and it will return a correction value
@@ -6550,6 +6615,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
                 runner.getCurrentAutomationCondition());
         save.setCondenserVacuum(condenserVacuum.getOutput());
         save.saveCavitationState(mcpCavitaionState);
+        save.saveBoosterCavitationState(boosterCavitationState);
         save.setBlowdownBalanceActive(
                 !blowdownBalanceControlLoop.isManualMode());
         save.setTurbineHPOutSatTemp(turbineHPOutSatTemp);
@@ -6564,6 +6630,7 @@ public class ThermalLayout extends Subsystem implements Runnable {
                 save.getRunnerState("thermalLayout"));
         condenserVacuum.forceOutputValue(save.getCondenserVacuum());
         save.writeCavitationState(mcpCavitaionState);
+        save.writeBoosterCavitationState(boosterCavitationState);
         blowdownBalanceControlLoop.setManualMode(
                 !save.isBlowdownBalanceActive());
         oldBalanceControlState = null; // reset to refire property change
@@ -6605,6 +6672,74 @@ public class ThermalLayout extends Subsystem implements Runnable {
                     - 273.15;
         }
         return coolantOriginNode.getTemperature() - 273.15;
+    }
+
+    /**
+     * Decides whether a suction valve of the spare feedwater pump may be open.
+     * Both suction valves together connect the two deaerators, so that a
+     * pressure difference between them pushes water from one deaerator into
+     * the other. Both valves may only be open at the same time while this
+     * cross flow would stay below 20 kg/s. Each valve has a resistance of
+     * 200 Pa s/kg when it is fully open, so the cross flow through both is the
+     * pressure difference divided by 400, which limits the difference to
+     * 8000 Pa.
+     * <p>
+     * As a missing safety signal keeps closing the valve, only one of both
+     * valves gets it when the pressure difference is too large, which is the
+     * valve that is less open and was therefore opened last. If both are
+     * equally open, the valve of the deaerator with the lower pressure, which
+     * receives the cross flow, is closed. Called from the safe closed providers
+     * of both suction valves.
+     * <p>
+     * LLM code generated with Claude Opus 5.5
+     *
+     * @param idx Index of the suction valve and of its deaerator
+     * @return true if the valve may be opened or stay open
+     */
+    private boolean isSparePumpInValveSafeToOpen(int idx) {
+        int otherIdx = 1 - idx;
+        double otherOpening = feedwaterSparePumpInValve[otherIdx].getOpening();
+        if (otherOpening <= 1.0) {
+            return true;
+        }
+        double pressureDifference
+                = deaeratorFeedwaterOutHeatNode[idx].getEffort()
+                - deaeratorFeedwaterOutHeatNode[otherIdx].getEffort();
+        if (Math.abs(pressureDifference) / 400.0 <= 20.0) {
+            return true;
+        }
+        double opening = feedwaterSparePumpInValve[idx].getOpening();
+        if (opening != otherOpening) {
+            return opening > otherOpening;
+        }
+        return pressureDifference > 0.0;
+    }
+
+    /**
+     * Runs the cavitation state of one booster pump for one cycle. While the
+     * pump is in operation and the absolute suction pressure is negative, the
+     * state starts at least at its start value and rises with a constant
+     * rate, without depending on the amount of the pressure. Otherwise it
+     * falls back to zero.
+     * <p>
+     * LLM code generated with Claude Opus 5.5
+     *
+     * @param idx Index of the booster pump
+     * @param suctionPressure Absolute pressure at the suction node in Pa
+     */
+    private void updateBoosterCavitationState(int idx,
+            double suctionPressure) {
+        if (condensationCondensatePump[idx].isPumpInOperation()
+                && suctionPressure < 0.0) {
+            boosterCavitationState[idx].forceOutputValue(Math.max(
+                    BOOSTER_CAVITATION_START_VALUE,
+                    boosterCavitationState[idx].getOutput()));
+            boosterCavitationState[idx].setInput(BOOSTER_CAVITATION_RISE);
+        } else {
+            boosterCavitationState[idx].setInput(
+                    -BOOSTER_CAVITATION_DECREASE);
+        }
+        boosterCavitationState[idx].run();
     }
 
     public void registerReactor(ReactorCore core) {

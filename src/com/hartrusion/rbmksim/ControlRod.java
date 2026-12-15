@@ -91,6 +91,21 @@ public class ControlRod extends ReactorElement implements Runnable {
     }
 
     /**
+     * Position of the upper end stop of the rod drive in meters, which is the
+     * lower limit of the setpoint integrator swi. A long rod is fully
+     * withdrawn from the core at this position, whereas a short rod, which
+     * enters the core from below, is fully inserted.
+     */
+    public static final double POSITION_UPPER_END_STOP = 0.0;
+
+    /**
+     * Position of the lower end stop of the rod drive in meters, which is the
+     * upper limit of the setpoint integrator swi. A long rod is fully inserted
+     * into the core at this position.
+     */
+    public static final double POSITION_LOWER_END_STOP = 7.4;
+
+    /**
      * Setpoint integrator which represents rod position inside the core in
      * meters where 0 is the upper end stop with its output.
      */
@@ -166,8 +181,8 @@ public class ControlRod extends ReactorElement implements Runnable {
             swi.forceOutputValue(7.4);
         }
         swi.setMaxRate(rodSpeeds[rodSpeedIndex]);
-        swi.setLowerLimit(0.0);
-        swi.setUpperLimit(7.4);
+        swi.setLowerLimit(POSITION_UPPER_END_STOP);
+        swi.setUpperLimit(POSITION_LOWER_END_STOP);
 
         // Generate a designator for the rod positions parameter. identifier 
         // was written in super call of this constructor.
@@ -377,6 +392,34 @@ public class ControlRod extends ReactorElement implements Runnable {
     }
 
     /**
+     * Returns the average affection of the fuel elements that this rod
+     * affects, weighted with the same distance multipliers that the rod uses
+     * to distribute its own affection. The value describes how freely the
+     * neutron flux can develop in the neighborhood of this rod, so that a low
+     * value marks a region in which many rods are inserted. The operator of
+     * ReactorCore uses it to choose which manual rod it moves, so that the
+     * power distribution stays balanced. The values of the fuel elements are
+     * those of the last finished affection calculation.
+     * <p>
+     * LLM code generated with Claude Opus 5.5
+     *
+     * @return weighted average affection between 0 and 1
+     */
+    public double getSurroundingAffection() {
+        double weightedSum = 0.0;
+        double weightSum = 0.0;
+        for (int idx = 0; idx < affectedFuel.size(); idx++) {
+            weightedSum += affectedFuel.get(idx).getAffection()
+                    * affectedFuelMultiplier[idx];
+            weightSum += affectedFuelMultiplier[idx];
+        }
+        if (weightSum <= 0.0) {
+            return 0.0;
+        }
+        return weightedSum / weightSum;
+    }
+
+    /**
      * The maximum possible absorption value for this control rod. Used to
      * determine the maximum absorption over all rods.
      *
@@ -392,6 +435,22 @@ public class ControlRod extends ReactorElement implements Runnable {
 
     public void setSelected(boolean selected) {
         this.selected = selected;
+    }
+
+    /**
+     * Deselects the rod and shows this on the GUI at once, without waiting
+     * for the next call of run(). Called from ReactorCore at the explosion,
+     * after which the rods are no longer calculated, so that no rod stays
+     * highlighted as if it could still be moved.
+     * <p>
+     * LLM code generated with Claude Opus 5.5
+     */
+    public void deselectImmediately() {
+        selected = false;
+        if (oldSelected) {
+            pcs.firePropertyChange(selectedProperty, true, false);
+            oldSelected = false;
+        }
     }
 
     /**

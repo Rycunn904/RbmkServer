@@ -42,6 +42,16 @@
                 <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="jMenuItemRepairActionPerformed"/>
               </Events>
             </MenuItem>
+            <MenuItem class="javax.swing.JMenuItem" name="jMenuItemECCSHandValves">
+              <Properties>
+                <Property name="text" type="java.lang.String" value="Open ECCS hand valves"/>
+                <Property name="toolTipText" type="java.lang.String" value="Send someone down to the reactor to open the ECCS valves from Feed Pump 3 to the core"/>
+                <Property name="enabled" type="boolean" value="false"/>
+              </Properties>
+              <Events>
+                <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="jMenuItemECCSHandValvesActionPerformed"/>
+              </Events>
+            </MenuItem>
             <MenuItem class="javax.swing.JPopupMenu$Separator" name="jSeparator2">
             </MenuItem>
             <MenuItem class="javax.swing.JMenuItem" name="jMenuLoad">
@@ -566,9 +576,19 @@
                 <MenuItem class="javax.swing.JMenuItem" name="jMenuItemTriggerDisaster">
                   <Properties>
                     <Property name="text" type="java.lang.String" value="Trigger Disaster"/>
+                    <Property name="toolTipText" type="java.lang.String" value="Triggers the prompt neutron experience (used for testing only)"/>
                   </Properties>
                   <Events>
                     <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="jMenuItemTriggerDisasterActionPerformed"/>
+                  </Events>
+                </MenuItem>
+                <MenuItem class="javax.swing.JMenuItem" name="jMenuItemEnableOperator">
+                  <Properties>
+                    <Property name="text" type="java.lang.String" value="Enable Operator"/>
+                    <Property name="toolTipText" type="java.lang.String" value="Lets a simulated operator control the manual control rods."/>
+                  </Properties>
+                  <Events>
+                    <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="jMenuItemEnableOperatorActionPerformed"/>
                   </Events>
                 </MenuItem>
                 <MenuItem class="javax.swing.JMenuItem" name="jMenuItemDebugDiagramPreheaters">
