@@ -23,7 +23,10 @@ import com.hartrusion.control.AutomationRunner;
 import com.hartrusion.control.ControlCommand;
 import java.beans.PropertyChangeEvent;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import com.hartrusion.values.ValueHandler;
 import com.hartrusion.control.SerialRunner;
 import com.hartrusion.control.Setpoint;
@@ -123,6 +126,8 @@ public class ReactorCore extends Subsystem implements Runnable {
      */
     private double reactivity;
 
+    private boolean choked;
+
     /**
      * Current voiding in the core as a percentage between 0 and 100 %, this is
      * calculated by using the density in the evaporator elements.
@@ -148,15 +153,15 @@ public class ReactorCore extends Subsystem implements Runnable {
     private double voidingReactivity = 0;
 
     private double thermalPowerDisplay;
-    
+
     /**
-     * Total delayed power generation (in %N) from all fuel elements. Given in 
+     * Total delayed power generation (in %N) from all fuel elements. Given in
      * same unit as neutron flux.
      */
     private double delayedPowerN;
-    
+
     /**
-     * Sum of all netron flux from all fuel elements that generate the heat. 
+     * Sum of all netron flux from all fuel elements that generate the heat.
      * Given in 0..100%N value. This is a sum of currently active neutron flux
      * and the delayed power generation.
      */
@@ -245,11 +250,81 @@ public class ReactorCore extends Subsystem implements Runnable {
      */
     private boolean useLoadedValues = false;
 
-    private static final double REACTIVITY_BASE = 82.7;
-    private static final double REACTIVITY_XENON = 0.50;
-    private static final double REACTIVITY_GRAPHITE = 0.41; // reduced
-    private static final double REACTIVITY_TEMPERATURE = 0.0841;
-    private static final double REACTIVITY_VOIDING = 0.094;
+    /**
+     * The operator is a hidden test aid that withdraws or inserts the manual
+     * control rods in place of a human operator, so that the automatic rods
+     * of the global control stay within their control range. It is switched
+     * on with a hidden menu entry and is switched off together with the
+     * global control. It is not part of the save game.
+     */
+    private boolean operatorEnabled = false;
+
+    /**
+     * Number of cycles that have passed since the operator moved its last
+     * manual rod. It starts at the action interval, so that the operator may
+     * act in the first cycle after it was enabled.
+     */
+    private int operatorCyclesSinceAction = OPERATOR_ACTION_INTERVAL_CYCLES;
+
+    /**
+     * Average position of the active automatic rods in the previous cycle,
+     * which the operator compares with the current one to see whether the
+     * automatic rods are already moving back into their control range.
+     */
+    private double operatorPreviousAvgPosition = Double.NaN;
+
+    /**
+     * Holds the manual rods that the operator has selected as a marker on the
+     * GUI, together with the number of cycles until the operator deselects
+     * them again. Rods that were already selected by the user are not entered
+     * here, so that the operator does not remove a selection of the user.
+     */
+    private final Map<ControlRod, Integer> operatorSelectedRods
+            = new LinkedHashMap<>();
+
+    /**
+     * Minimum number of cycles between two rod movements of the operator,
+     * which are 2 seconds with the cycle time of 100 ms.
+     */
+    private static final int OPERATOR_ACTION_INTERVAL_CYCLES = 20;
+
+    /**
+     * Number of cycles for which a rod that the operator moves stays selected,
+     * which are 5 seconds with the cycle time of 100 ms. The selection has no
+     * function for the operator and only shows the intervention on the GUI.
+     */
+    private static final int OPERATOR_SELECTION_CYCLES = 50;
+
+    /**
+     * Average position of the active automatic rods in meters below which the
+     * operator withdraws a manual rod, because the automatic rods are about
+     * to run out of their range for withdrawing.
+     */
+    private static final double OPERATOR_WITHDRAW_BELOW = 1.5;
+
+    /**
+     * Average position of the active automatic rods in meters above which the
+     * operator inserts a manual rod, because the automatic rods are about to
+     * run out of their range for inserting.
+     */
+    private static final double OPERATOR_INSERT_ABOVE = 5.7;
+
+    public static final double REACTIVITY_BASE = 82.7;
+    public static final double REACTIVITY_XENON = 0.50;
+    public static final double REACTIVITY_GRAPHITE = 0.68;
+    public static final double REACTIVITY_TEMPERATURE = 0.0841;
+    public static final double REACTIVITY_VOIDING = 0.094;
+
+    /**
+     * Highest excess of the reactivity over the rod absorption, in the same
+     * dimension as both, that the global control of the automatic rods will
+     * build up. The limit matters when the neutron flux can not follow its
+     * setpoint, which happens in the choked state of the graphite effect,
+     * because the controller would otherwise keep withdrawing rods until the
+     * excess triggers the prompt excursion at 10 %. The test of the accident
+     * sequence uses this value as well.
+     */
+    public static final double MAX_EXCESS_REACTIVITY = 6.0;
 
     /**
      * Will be true after the prompt neutron excursion and defines the end of
@@ -262,13 +337,6 @@ public class ReactorCore extends Subsystem implements Runnable {
      * last value will be used for obtaining the time since excursion start.
      */
     private Instant excursionStartTime;
-
-    // Reference to the turbine class that holds the network elements and 
-    // controls for the turbine that are not part of the reactor core. So far
-    // only used for accident sequence
-    private Turbine turbine;
-
-    private ThermalLayout process;
 
     ReactorCore() {
         setpointTargetNeutronFlux = new Setpoint();
@@ -314,7 +382,7 @@ public class ReactorCore extends Subsystem implements Runnable {
         if (!localControlEnabled) {
             localControlActive = false;
         }
-
+        
         setpointNeutronFlux.run();
         setpointPowerGradient.run();
 
@@ -368,6 +436,8 @@ public class ReactorCore extends Subsystem implements Runnable {
             alarmManager.fireAlarm("ReactorAutoRodsPosition",
                     autoRodsPositionAlarmState, false);
         }
+
+        runOperator(avgPositionActiveAutomatic);
 
         // Position lights on GUI:
         // Todo - replace this somehow with a different thing.
@@ -472,8 +542,11 @@ public class ReactorCore extends Subsystem implements Runnable {
         // Total position is the total sum of control rod pull lengts. 
         avgRodPosition = totalPosition / (double) controlRods.size();
 
-        // Generate a 0..100 % value from total rod absorption first
+        // Generate a 0..100 % value from total rod absorption first. The
+        // graphite effect gets this value before the displacer boost is
+        // subtracted, because it depends on the rod positions only.
         rodAbsorption = absorption / maxAbsorption * 100;
+        double plainRodAbsorption = rodAbsorption;
 
         // Make a ORM value out of this percentage value before the displacer
         // boost is added. Scale with the number of control rods (37)
@@ -534,6 +607,7 @@ public class ReactorCore extends Subsystem implements Runnable {
                     - graphiteModel.getYGraphie() * REACTIVITY_GRAPHITE
                     - temperatureReactivity * REACTIVITY_TEMPERATURE
                     + voidingReactivity * REACTIVITY_VOIDING;
+            choked = graphiteModel.isChoked();
         }
 
         // For testing the accident conditions and trigger, set reactivity to
@@ -541,7 +615,7 @@ public class ReactorCore extends Subsystem implements Runnable {
         // time!). use auto rods for getting k=1 and press AZ5
         // pass reactivity to and get the neutron flux from state space model.
         if (!useLoadedValues) {
-            neutronFluxModel.setInputs(rodAbsorption, reactivity);
+            neutronFluxModel.setInputs(rodAbsorption, reactivity, choked);
         }
         neutronFluxModel.run();
 
@@ -550,9 +624,10 @@ public class ReactorCore extends Subsystem implements Runnable {
         // Pass neutron flux to xenon model and generate xenon poisoning value.
         // but ony if the reactor is intact.
         if (neutronFluxModel.isReactorIntact()) {
-            xenonModel.setInputs(neutronFluxModel.getYNeutronFlux());
+            xenonModel.setInputs(neutronFluxModel.getYNeutronFlux(), choked);
             xenonModel.run();
-            graphiteModel.setInputs(neutronFluxModel.getYNeutronFlux());
+            graphiteModel.setInputs(neutronFluxModel.getYNeutronFlux(),
+                    plainRodAbsorption);
             graphiteModel.run();
         }
 
@@ -593,8 +668,8 @@ public class ReactorCore extends Subsystem implements Runnable {
         if (thermalPowerCorrectionEnabled) {
             // Calculate the expeced delayed heat value and the actual one, 
             // this is the missing power that will be used for correction.
-            thermalPowerCorrection = 
-                    (neutronFluxModel.getYNeutronFlux() * FuelElement.P_DECAY
+            thermalPowerCorrection
+                    = (neutronFluxModel.getYNeutronFlux() * FuelElement.P_DECAY
                     - delayedPowerN) * 1.065; // whatever correction is this?
         } else {
             thermalPowerCorrection = 0.0;
@@ -608,12 +683,15 @@ public class ReactorCore extends Subsystem implements Runnable {
                 reactorExplosion();
                 exploded = true;
                 controller.propertyChange("Explosion", null);
-                // Events from turbine and thermal model
-                turbine.reactorExplosion();
-                process.reactorExplosion();
             }
         } else {
             excursionStartTime = now;
+        }
+        
+        // Disable control loops on low flux
+        if (neutronFluxModel.getYNeutronFlux() <= 1.0) {
+            globalControlEnabled = false;
+            localControlEnabled = false;
         }
 
         alarmUpdater.invokeAll();
@@ -818,7 +896,12 @@ public class ReactorCore extends Subsystem implements Runnable {
 
     /**
      * Called from run() on explosion event once. It's a separate method to keep
-     * the method that is already way too long a bit shorter.
+     * the method that is already way too long a bit shorter. As MainLoop stops
+     * calling the core after the explosion, the values written here stay
+     * displayed, together with the last rod positions, which can no longer be
+     * moved. The fission power of the fuel and the flow through the reactor are
+     * written as zero because the fuel does not exist anymore. All rods are
+     * deselected, so that none of them looks as if it was still available.
      */
     private void reactorExplosion() {
         outputValues.setParameterValue("Reactor#NeutronFlux", 0.0);
@@ -830,6 +913,16 @@ public class ReactorCore extends Subsystem implements Runnable {
         outputValues.setParameterValue("Reactor#Reactivity", 0.0);
         outputValues.setParameterValue("Reactor#Graphite", 0.0);
         outputValues.setParameterValue("Reactor#CoreTemperature", 273.15);
+        for (FuelElement f : fuelElements) {
+            f.writeNoFissionPower();
+        }
+        outputValues.setParameterValue("Reactor#MinimumFuelThermalPower", 0.0);
+        outputValues.setParameterValue("Reactor#MaximumFuelThermalPower", 0.0);
+        outputValues.setParameterValue("Loop1#ReactorOutFlow", 0.0);
+        outputValues.setParameterValue("Loop2#ReactorOutFlow", 0.0);
+        for (ControlRod cRod : controlRods) {
+            cRod.deselectImmediately();
+        }
     }
 
     /**
@@ -892,7 +985,17 @@ public class ReactorCore extends Subsystem implements Runnable {
         }
         if (ac.getPropertyName().equals("Reactor#GlobalControlEnabled")) {
             if (!rpsActive) {
-                globalControlEnabled = (boolean) ac.getValue();
+                if ((boolean) ac.getValue()) {
+                    // Request of turning it on
+                    if (neutronFluxModel.getYNeutronFlux() <= 1.0) {
+                        LOGGER.log(Level.INFO, "Command refused, global " + 
+                                "control needs at least 1 %N.");
+                    } else {
+                        globalControlEnabled = true;
+                    }
+                } else {
+                    globalControlEnabled = false;
+                }
                 if (!globalControlEnabled) { // also switch off TPC
                     thermalPowerCorrectionEnabled = false;
                 }
@@ -923,6 +1026,16 @@ public class ReactorCore extends Subsystem implements Runnable {
             } else {
                 LOGGER.log(Level.INFO, "Command refused (Global Control not "
                         + "enabled.");
+            }
+            return;
+        }
+        if (ac.getPropertyName().equals("Reactor#OperatorEnable")) {
+            if (globalControlEnabled) {
+                operatorEnabled = true;
+                LOGGER.log(Level.INFO, "Operator enabled.");
+            } else {
+                LOGGER.log(Level.INFO, "Command refused, the operator "
+                        + "requires enabled global control.");
             }
             return;
         }
@@ -1199,7 +1312,9 @@ public class ReactorCore extends Subsystem implements Runnable {
         // is negative, inserting rods means positive output values, removing is
         // negtive.
         // Use a limitation for positive or negative neutron flux rate on the
-        // controller input value to prevent scram or shutoff.
+        // controller input value to prevent scram or shutoff. The excess
+        // reactivity is limited the same way, so that the rods are not
+        // withdrawn further when the flux does not rise anymore.
         for (ControlRod cRod : controlRods) {
             if (cRod.getRodType() == ChannelType.AUTOMATIC_CONTROLROD) {
                 cRod.getController().addInputProvider(new DoubleSupplier() {
@@ -1218,9 +1333,14 @@ public class ReactorCore extends Subsystem implements Runnable {
                                         Math.min(-11 * (neutronFluxModel
                                                 .getYNeutronRateFiltered()
                                                 - 4.5),
-                                                (setpointNeutronFlux.getOutput()
-                                                - neutronFluxModel
-                                                        .getYNeutronFlux())));
+                                                // Limit excess reactivity
+                                                Math.min(-11 * (reactivity
+                                                        - rodAbsorption
+                                                        - MAX_EXCESS_REACTIVITY),
+                                                        (setpointNeutronFlux
+                                                                .getOutput()
+                                                        - neutronFluxModel
+                                                                .getYNeutronFlux()))));
                     }
                 });
                 cRod.getController().setMaxOutput(7.4);
@@ -1463,6 +1583,183 @@ public class ReactorCore extends Subsystem implements Runnable {
     }
 
     /**
+     * Runs the operator, which is a hidden test aid that takes over the task
+     * of a human operator to keep the automatic rods of the global control
+     * within their control range by moving the manual rods. As the automatic
+     * rods compensate any reactivity change, their average position shows how
+     * much control range is left. When it falls below OPERATOR_WITHDRAW_BELOW,
+     * the operator withdraws one manual rod completely, and when it rises
+     * above OPERATOR_INSERT_ABOVE, the operator inserts one manual rod
+     * completely, so that the automatic rods move back into their range while
+     * the manual rod travels. If they are still outside of the range after
+     * OPERATOR_ACTION_INTERVAL_CYCLES and do not move back yet, the operator
+     * moves the next rod.
+     * <p>
+     * The operator withdraws a rod in the quadrant with the lowest affection
+     * sum and inserts a rod in the quadrant with the highest one, using the
+     * same quadrants as the local control. Within the quadrant, it takes the
+     * rod whose neighborhood has the lowest or highest affection, which keeps
+     * the withdrawn rods spread over the core and the power distribution
+     * balanced. A moved rod is selected for
+     * OPERATOR_SELECTION_CYCLES as a marker on the GUI, which also means that
+     * a manual rod command of the user moves this rod as well during this
+     * time.
+     * <p>
+     * The operator is switched off as soon as the global control is disabled,
+     * which also happens on a shutdown of the reactor. It only acts while the
+     * global control is active, because the automatic rods do not move
+     * otherwise.
+     * <p>
+     * LLM code generated with Claude Opus 5.5
+     *
+     * @param avgPositionActiveAutomatic average position of the automatic
+     * rods that are in automatic mode in meters, NaN if there is none
+     */
+    private void runOperator(double avgPositionActiveAutomatic) {
+        // The markers are counted down independently of the operator state,
+        // so that no rod stays selected after the operator was switched off.
+        Iterator<Map.Entry<ControlRod, Integer>> selectionIterator
+                = operatorSelectedRods.entrySet().iterator();
+        while (selectionIterator.hasNext()) {
+            Map.Entry<ControlRod, Integer> selection = selectionIterator.next();
+            int remainingCycles = selection.getValue() - 1;
+            if (remainingCycles <= 0) {
+                selection.getKey().setSelected(false);
+                selectionIterator.remove();
+            } else {
+                selection.setValue(remainingCycles);
+            }
+        }
+
+        if (operatorEnabled && !globalControlEnabled) {
+            operatorEnabled = false;
+            LOGGER.log(Level.INFO, "Operator disabled together with global "
+                    + "control.");
+        }
+        if (!operatorEnabled) {
+            return;
+        }
+
+        double previousAvgPosition = operatorPreviousAvgPosition;
+        operatorPreviousAvgPosition = avgPositionActiveAutomatic;
+        if (operatorCyclesSinceAction < OPERATOR_ACTION_INTERVAL_CYCLES) {
+            operatorCyclesSinceAction++;
+        }
+        if (operatorCyclesSinceAction < OPERATOR_ACTION_INTERVAL_CYCLES
+                || !globalControlActive || selectedAutoRods < 1) {
+            return;
+        }
+
+        // A manual rod takes more than 30 seconds for its full travel, so
+        // the automatic rods are usually still outside of their range when
+        // the action interval has passed. The operator therefore only moves
+        // the next rod while the automatic rods are not yet moving back,
+        // because further rods would otherwise add up to an overshoot which
+        // can end in a shutdown by the neutron rate.
+        boolean withdraw;
+        if (avgPositionActiveAutomatic < OPERATOR_WITHDRAW_BELOW) {
+            if (avgPositionActiveAutomatic > previousAvgPosition) {
+                return;
+            }
+            withdraw = true;
+        } else if (avgPositionActiveAutomatic > OPERATOR_INSERT_ABOVE) {
+            if (avgPositionActiveAutomatic < previousAvgPosition) {
+                return;
+            }
+            withdraw = false;
+        } else {
+            return;
+        }
+
+        // The rod is chosen from the quadrant whose affection sum deviates
+        // most in the direction that the action corrects, and within this
+        // quadrant by the affection of its neighborhood. Rods on the center
+        // lines belong to two or four quadrants and get their average. Rods
+        // whose target is already the end stop in the desired direction are
+        // excluded, which also excludes the rods that are still travelling
+        // after a previous action.
+        ControlRod chosenRod = null;
+        double chosenQuadrantRank = 0.0;
+        double chosenSurroundingRank = 0.0;
+        for (ControlRod rod : controlRods) {
+            if (rod.getRodType() != ChannelType.MANUAL_CONTROLROD) {
+                continue;
+            }
+            double targetPosition = rod.getSwi().getInput();
+            if (withdraw
+                    && targetPosition <= ControlRod.POSITION_UPPER_END_STOP) {
+                continue;
+            }
+            if (!withdraw
+                    && targetPosition >= ControlRod.POSITION_LOWER_END_STOP) {
+                continue;
+            }
+            double quadrantSum = 0.0;
+            int quadrantCount = 0;
+            if (rod.getX() <= ChannelData.CENTER
+                    && rod.getY() <= ChannelData.CENTER) {
+                quadrantSum += localAffections[0];
+                quadrantCount++;
+            }
+            if (rod.getX() >= ChannelData.CENTER
+                    && rod.getY() <= ChannelData.CENTER) {
+                quadrantSum += localAffections[1];
+                quadrantCount++;
+            }
+            if (rod.getX() <= ChannelData.CENTER
+                    && rod.getY() >= ChannelData.CENTER) {
+                quadrantSum += localAffections[2];
+                quadrantCount++;
+            }
+            if (rod.getX() >= ChannelData.CENTER
+                    && rod.getY() >= ChannelData.CENTER) {
+                quadrantSum += localAffections[3];
+                quadrantCount++;
+            }
+            double quadrantAffection = quadrantSum / quadrantCount;
+            double surroundingAffection = rod.getSurroundingAffection();
+            // For a withdrawal, the lowest values are preferred, for an
+            // insertion the highest, so the values are compared negated.
+            double quadrantRank = quadrantAffection;
+            double surroundingRank = surroundingAffection;
+            if (!withdraw) {
+                quadrantRank = -quadrantAffection;
+                surroundingRank = -surroundingAffection;
+            }
+            if (chosenRod == null
+                    || quadrantRank < chosenQuadrantRank
+                    || (quadrantRank == chosenQuadrantRank
+                    && surroundingRank < chosenSurroundingRank)) {
+                chosenRod = rod;
+                chosenQuadrantRank = quadrantRank;
+                chosenSurroundingRank = surroundingRank;
+            }
+        }
+        if (chosenRod == null) {
+            return; // all manual rods already move towards this end stop
+        }
+
+        if (withdraw) {
+            chosenRod.getSwi().setInputMin();
+        } else {
+            chosenRod.getSwi().setInputMax();
+        }
+        operatorCyclesSinceAction = 0;
+        if (!chosenRod.isSelected()
+                || operatorSelectedRods.containsKey(chosenRod)) {
+            chosenRod.setSelected(true);
+            operatorSelectedRods.put(chosenRod, OPERATOR_SELECTION_CYCLES);
+        }
+        if (withdraw) {
+            LOGGER.log(Level.INFO, "Operator withdraws manual rod "
+                    + (100 * chosenRod.getX() + chosenRod.getY()));
+        } else {
+            LOGGER.log(Level.INFO, "Operator inserts manual rod "
+                    + (100 * chosenRod.getX() + chosenRod.getY()));
+        }
+    }
+
+    /**
      * Called from the thermal layout as soon as the temperature in the down
      * pipes from drum to MCPs is known, will be used by all the fuel cells to
      * determine the thermal lift.
@@ -1553,19 +1850,11 @@ public class ReactorCore extends Subsystem implements Runnable {
         return neutronFluxModel;
     }
 
-    public void registerTurbine(Turbine turbine) {
-        this.turbine = turbine;
-    }
-
-    public void registerThermalLayout(ThermalLayout process) {
-        this.process = process;
-    }
-
     @Override
     public void saveTo(SaveGame save) {
         // Generate a save object containint the reactor state
         ReactorState s = new ReactorState();
-        for (int idx = 0; idx < 7; idx++) {
+        for (int idx = 0; idx < 8; idx++) {
             s.setxNeutronFluxModel(
                     neutronFluxModel.getStateSpaceVariable(idx), idx);
         }
@@ -1573,7 +1862,7 @@ public class ReactorCore extends Subsystem implements Runnable {
             s.setxXenonModel(
                     xenonModel.getStateSpaceVariable(idx), idx);
         }
-        for (int idx = 0; idx < 3; idx++) {
+        for (int idx = 0; idx < 4; idx++) {
             s.setxGraphiteModel(
                     graphiteModel.getStateSpaceVariable(idx), idx);
         }
@@ -1616,16 +1905,28 @@ public class ReactorCore extends Subsystem implements Runnable {
 
         ReactorState rs = save.getReactorState();
 
-        for (int idx = 0; idx < 7; idx++) {
+        for (int idx = 0; idx < 8; idx++) {
             neutronFluxModel.setStateSpaceVariable(idx, rs.getxNeutronFluxModel(idx));
         }
+        // The global control reads the excess reactivity from these fields
+        // before the first cycle after loading calculates them, and the
+        // reactivity is not calculated at all in that cycle. Without restoring
+        // them from the loaded inputs of the neutron flux model, the control
+        // would see the values from before loading and move the automatic
+        // rods at full speed.
+        rodAbsorption = rs.getxNeutronFluxModel(4);
+        reactivity = rs.getxNeutronFluxModel(5);
         neutronFluxModel.setPromptExcursion(false);
         for (int idx = 0; idx < 3; idx++) {
             xenonModel.setStateSpaceVariable(idx, rs.getxXenonModel(idx));
         }
-        for (int idx = 0; idx < 3; idx++) {
+        for (int idx = 0; idx < 4; idx++) {
             graphiteModel.setStateSpaceVariable(idx, rs.getxGraphiteModel(idx));
         }
+        // The first run after loading does not update choked, because it
+        // uses the loaded inputs of the neutron flux model, and the xenon
+        // model gets choked as its input in that run as well.
+        choked = graphiteModel.isChoked();
         rps = rs.getRps();
         rpsActive = rs.isRpsActive();
         globalControlEnabled = rs.isGlobalControlEnabled();

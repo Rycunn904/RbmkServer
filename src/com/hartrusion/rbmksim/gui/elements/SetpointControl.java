@@ -34,6 +34,7 @@ public class SetpointControl extends javax.swing.JPanel
 
     private String component = "undefined";
     private String displayFormat = "%.1f";
+    private double receivedSetpointValue = Double.NaN;
 
     public String getComponent() {
         return component;
@@ -136,6 +137,11 @@ public class SetpointControl extends javax.swing.JPanel
         jLabelReading.setMinimumSize(new java.awt.Dimension(52, 18));
         jLabelReading.setOpaque(true);
         jLabelReading.setPreferredSize(new java.awt.Dimension(52, 18));
+        jLabelReading.addMouseListener(new java.awt.event.MouseAdapter() {
+            public void mouseClicked(java.awt.event.MouseEvent evt) {
+                jLabelReadingMouseClicked(evt);
+            }
+        });
         add(jLabelReading, new org.netbeans.lib.awtextra.AbsoluteConstraints(2, 2, 52, 18));
     }// </editor-fold>//GEN-END:initComponents
 
@@ -159,6 +165,28 @@ public class SetpointControl extends javax.swing.JPanel
                 ControlCommand.SETPOINT_STOP));
     }//GEN-LAST:event_jButtonLowerMouseReleased
 
+    private void jLabelReadingMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_jLabelReadingMouseClicked
+        askForSetpointValue();
+    }//GEN-LAST:event_jLabelReadingMouseClicked
+
+
+    /**
+     * Asks the user for a new setpoint value with the SetpointInputDialog and
+     * sends it as a Double to the Setpoint object of the model, which sets it
+     * immediately. Nothing is sent if the dialog was cancelled or the text was
+     * not a valid number.
+     * <p>
+     * Called from the mouse click handler of the reading.
+     * <p>
+     * LLM code generated with Claude Opus 5.5
+     */
+    private void askForSetpointValue() {
+        Double newValue = SetpointInputDialog.askForSetpointValue(this,
+                receivedSetpointValue, displayFormat);
+        if (newValue != null) {
+            controller.userAction(new ActionCommand(component, newValue));
+        }
+    }
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.JButton jButtonLower;
@@ -179,6 +207,7 @@ public class SetpointControl extends javax.swing.JPanel
     @Override
     public void updateComponent(String propertyName, double newValue) {
         if (propertyName.equals(component)) {
+            receivedSetpointValue = newValue;
             jLabelReading.setText(
                 String.format(displayFormat, newValue));
         }

@@ -17,7 +17,6 @@
 package com.hartrusion.rbmksim.gui.mnemonic;
 
 import com.hartrusion.control.ControlCommand;
-import com.hartrusion.control.ValveState;
 import com.hartrusion.modeling.automated.PumpState;
 import static com.hartrusion.modeling.automated.PumpState.*;
 import java.beans.PropertyChangeEvent;
@@ -294,7 +293,7 @@ public class PanelMnemonicAuxiliaryCondenser extends javax.swing.JPanel
                 }
             }
             case "AuxCond1#CondPumpsDischargeValve_Pos" ->
-                valvePump1Discharge.setActive(evt.getNewValue() != ValveState.CLOSED);
+                valvePump1Discharge.showValveState(evt.getNewValue());
             case "AuxCond2#CondPumpsPump_State" -> {
                 switch ((PumpState) evt.getNewValue()) {
                     case OFFLINE ->
@@ -308,11 +307,11 @@ public class PanelMnemonicAuxiliaryCondenser extends javax.swing.JPanel
                 }
             }
             case "AuxCond2#CondPumpsDischargeValve_Pos" ->
-                valvePump2Discharge.setActive(evt.getNewValue() != ValveState.CLOSED);
+                valvePump2Discharge.showValveState(evt.getNewValue());
             case "AuxCond1#CondensateValve_Pos" ->
-                valveCondDrain1.setActive(evt.getNewValue() != ValveState.CLOSED);
+                valveCondDrain1.showValveState(evt.getNewValue());
             case "AuxCond2#CondensateValve_Pos" ->
-                valveCondDrain2.setActive(evt.getNewValue() != ValveState.CLOSED);
+                valveCondDrain2.showValveState(evt.getNewValue());
             case "AuxCond1#CondensateValveControlState" -> {
                 if (evt.getNewValue() == ControlCommand.AUTOMATIC) {
                     valveCondDrain1.setControlIndicatorActive(true);
@@ -328,9 +327,9 @@ public class PanelMnemonicAuxiliaryCondenser extends javax.swing.JPanel
                 }
             }
             case "AuxCond#Bypass_Pos" ->
-                valvePassiveFlow.setActive(evt.getNewValue() != ValveState.CLOSED);
+                valvePassiveFlow.showValveState(evt.getNewValue());
             case "AuxCond1#SteamValve_Pos" ->
-                valveFromMain1.setActive(evt.getNewValue() != ValveState.CLOSED);
+                valveFromMain1.showValveState(evt.getNewValue());
             case "AuxCond1#SteamValveControlState" -> {
                 if (evt.getNewValue() == ControlCommand.AUTOMATIC) {
                     valveFromMain1.setControlIndicatorActive(true);
@@ -339,7 +338,7 @@ public class PanelMnemonicAuxiliaryCondenser extends javax.swing.JPanel
                 }
             }
             case "AuxCond2#SteamValve_Pos" ->
-                valveFromMain2.setActive(evt.getNewValue() != ValveState.CLOSED);
+                valveFromMain2.showValveState(evt.getNewValue());
             case "AuxCond2#SteamValveControlState" -> {
                 if (evt.getNewValue() == ControlCommand.AUTOMATIC) {
                     valveFromMain2.setControlIndicatorActive(true);
@@ -348,9 +347,9 @@ public class PanelMnemonicAuxiliaryCondenser extends javax.swing.JPanel
                 }
             }
             case "AuxCond#ToHotwell_Pos" ->
-                valveToHotwell.setActive(evt.getNewValue() != ValveState.CLOSED);
+                valveToHotwell.showValveState(evt.getNewValue());
             case "AuxCond#ToDrain_Pos" ->
-                valveToDrain.setActive(evt.getNewValue() != ValveState.CLOSED);
+                valveToDrain.showValveState(evt.getNewValue());
         }
     }
 

@@ -47,10 +47,19 @@ public class MainLoop implements Runnable, ModelManipulation {
             MainLoop.class.getName());
 
     private ModelListener controller;
+    private ModelListener safeController;
 
     private final ReactorCore core = new ReactorCore();
     private final ThermalLayout process = new ThermalLayout();
     private final Turbine turbine = new Turbine();
+
+    /**
+     * Replacement model that runs instead of the reactor core and the thermal
+     * layout after the reactor has exploded. It is null as long as the reactor
+     * is intact, and it is created new on each explosion and dropped again
+     * when a save game is loaded.
+     */
+    private PostExplosionModel postExplosionModel;
 
     private ValueHandler outputValues = new ValueHandler();
     public AlarmManager alarms = new AlarmManager(); // temporary public
@@ -63,22 +72,19 @@ public class MainLoop implements Runnable, ModelManipulation {
     private final Object simLock = new Object();
 
     public void init() {
-        ModelListener safeController = (ModelListener) java.lang.reflect.Proxy.newProxyInstance(
-            ModelListener.class.getClassLoader(),
-            new Class<?>[] { ModelListener.class },
-            (proxy, method, args) -> {
-                if ("propertyChange".equals(method.getName()) && args != null && args.length == 1
-                        && args[0] instanceof java.beans.PropertyChangeEvent evt) {
-                    if (evt.getPropertyName() == null || evt.getNewValue() == null) {
-                        return null; // Safely ignore null property updates after loading .ic saves
+        safeController = (ModelListener) java.lang.reflect.Proxy.newProxyInstance(
+                ModelListener.class.getClassLoader(),
+                new Class<?>[]{ModelListener.class},
+                (proxy, method, args) -> {
+                    if ("propertyChange".equals(method.getName())
+                            && args != null && args.length == 1
+                            && args[0] instanceof java.beans.PropertyChangeEvent evt
+                            && (evt.getPropertyName() == null
+                            || evt.getNewValue() == null)) {
+                        return null;
                     }
-                }
-                return method.invoke(controller, args);
-            }
-        );
-
-        core.registerTurbine(turbine);
-        core.registerThermalLayout(process);
+                    return method.invoke(controller, args);
+                });
         core.registerAlarmManager(alarms);
         core.init();
         core.registerParameterOutput(outputValues);
@@ -110,16 +116,25 @@ public class MainLoop implements Runnable, ModelManipulation {
                 // Get all the values and GUI commands first.
                 controller.fireActions();
                 if (!pause) {
-                    core.run();
-                    if (!core.isExploded()) {
-                        process.run();
-                        // process.run has updated the whole dynamic model by 1
-                        // cycle, the data of all the fuel cells is organized in the
-                        // core so we call it from there:
-                        core.runProcessResults();
+                    if (postExplosionModel != null) {
+                        // The turbine runs first because the post explosion model
+                        // overwrites the frozen turbine temperatures that the
+                        // turbine still writes.
+                        turbine.run();
+                        postExplosionModel.run();
+                    } else {
+                        core.run();
+                        if (core.isExploded()) {
+                            startPostExplosionModel();
+                        } else {
+                            process.run();
+                            // process.run has updated the whole dynamic model by 1
+                            // cycle, the data of all the fuel cells is organized in
+                            // the core so we call it from there:
+                            core.runProcessResults();
+                            turbine.run();
+                        }
                     }
-
-                    turbine.run();
                     // Send all measurement data to the GUI by generating a snapshot
                     // and sending them to the GUI, this will generate a history of
                     // values there (implemented for network view)
@@ -148,6 +163,27 @@ public class MainLoop implements Runnable, ModelManipulation {
         }
     }
 
+    /**
+     * Replaces the reactor core and the thermal layout by the post explosion
+     * model, which is initialized with the state of the thermal layout at
+     * this moment. From now on, neither the core nor the thermal layout are
+     * calculated or receive user actions.
+     * <p>
+     * LLM code generated with Claude Opus 5.5.
+     */
+    private void startPostExplosionModel() {
+        SaveGame explosionState = new SaveGame();
+        process.saveTo(explosionState);
+        postExplosionModel = new PostExplosionModel();
+        postExplosionModel.registerController(safeController);
+        postExplosionModel.registerParameterOutput(outputValues);
+        postExplosionModel.registerAlarmManager(alarms);
+        postExplosionModel.registerTurbine(turbine);
+        postExplosionModel.init(explosionState);
+        LOGGER.log(Level.INFO, "Reactor exploded, switched to the post "
+                + "explosion model.");
+    }
+
     @Override
     public void updateNotification(String propertyName) {
 
@@ -168,6 +204,12 @@ public class MainLoop implements Runnable, ModelManipulation {
 
         if (ac.getPropertyName().equals("SaveSimulationState")) {
             synchronized (simLock) {
+                if (postExplosionModel != null) {
+                    // The explosion ends the game, its state cannot be saved.
+                    LOGGER.log(Level.WARNING, "Saving is not possible after the "
+                            + "explosion, the simulation state was not saved.");
+                    return;
+                }
                 try (ObjectOutputStream oos = new ObjectOutputStream(
                         new FileOutputStream(
                                 new File((String) ac.getValue())))) {
@@ -192,6 +234,13 @@ public class MainLoop implements Runnable, ModelManipulation {
                         new FileInputStream(
                                 new File((String) ac.getValue())))) {
                     SaveGame save = (SaveGame) ois.readObject();
+                    if (postExplosionModel != null) {
+                        // The pumps and valves send their states only on change,
+                        // so restore their pre-explosion display states first.
+                        postExplosionModel.restoreFrozenDisplayStates();
+                        postExplosionModel = null;
+                        controller.propertyChange("PostExplosionModelEnded", null);
+                    }
                     alarms.clear();
                     core.load(save);
                     process.load(save);
@@ -224,6 +273,11 @@ public class MainLoop implements Runnable, ModelManipulation {
 
         if (pause) {
             return; // irgnore commands during pause
+        }
+        if (postExplosionModel != null) {
+            turbine.handleAction(ac);
+            postExplosionModel.handleAction(ac);
+            return;
         }
         core.handleAction(ac);
         process.handleAction(ac);
