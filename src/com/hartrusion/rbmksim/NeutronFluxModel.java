@@ -154,6 +154,13 @@ public class NeutronFluxModel implements Runnable {
     private double uSkew = 0.0;
 
     /**
+     * Choked state from the graphite effect model. While it is set, a positive
+     * criticality can raise the neutron flux only up to 5 %N without limit and
+     * not at all above 6 %N.
+     */
+    private boolean uChoked;
+
+    /**
      * State space variable. This is the neutron flux, designed to be a
      * percentage value between 0 and 100 %, with 100 % being 3200 MW thermal.
      */
@@ -208,7 +215,7 @@ public class NeutronFluxModel implements Runnable {
         double dXDeltaRods;
         double dXNeutronRateDelay;
         double reactivity, dynamisedReactivity, critFunctionResult,
-                posFeedbackMultiplier;
+                posFeedbackMultiplier, chokeFactor;
         boolean zeroPower = false;
         // Now, first, we will have some values valvulated from the current
         // state variables and the inputs.
@@ -239,9 +246,26 @@ public class NeutronFluxModel implements Runnable {
             // immediately
             posFeedbackMultiplier = 1.0;
         }
+        
+        // Generate the choke factor for preventing further rise of neutron 
+        // flux in pre-accident condition. The prompt excursion is excluded
+        // because the choked state is exactly the state in which AZ-5 has to
+        // trigger it, so the choke must not hold the flux back afterwards.
+        if (uChoked && !promptExcursion && critFunctionResult > 0.0) {
+            if (xNeutronFlux <= 5.0) {
+                chokeFactor = 1.0;
+            } else if (xNeutronFlux >= 6.0) {
+                chokeFactor = 0.0;
+            } else { // linear interp.
+                chokeFactor = -xNeutronFlux + 6;
+            }
+        } else {
+            chokeFactor = 1.0;
+        }
 
         // Generate the diff inputs for the integral blocks
-        dXNeutronFlux = K_INTEGRAL * posFeedbackMultiplier * critFunctionResult;
+        dXNeutronFlux = K_INTEGRAL * posFeedbackMultiplier * critFunctionResult
+                * chokeFactor;
 
         dXDelayedCriticality = reactivity
                 * (1 - P_INSTANT) / T_DELAYED_REACTIVITY
@@ -333,10 +357,12 @@ public class NeutronFluxModel implements Runnable {
      * value of 0..100%
      * @param uReactivity Positive reactivity present in the reactor, has to be
      * calculated accordingly as fuel - xenon + voids.
+     * @param uChoked Choked state of the graphite effect model.
      */
-    public void setInputs(double uAbsorberRods, double uReactivity) {
+    public void setInputs(double uAbsorberRods, double uReactivity, boolean uChoked) {
         this.uAbsorberRods = uAbsorberRods;
         this.uReactivity = uReactivity;
+        this.uChoked = uChoked;
     }
 
     public double getYNeutronFlux() {
@@ -399,6 +425,8 @@ public class NeutronFluxModel implements Runnable {
                 uReactivity = x;
             case 6 ->
                 uSkew = x;
+            case 7 ->
+                uChoked = x >= 0.5;
         }
     }
 
@@ -418,6 +446,13 @@ public class NeutronFluxModel implements Runnable {
                 return uReactivity;
             case 6:
                 return uSkew;
+            case 7:
+                // The choked input is saved as 1.0 or 0.0, because the first
+                // step after loading runs without setting the inputs.
+                if (uChoked) {
+                    return 1.0;
+                }
+                return 0.0;
         }
         throw new IllegalArgumentException("Provided index not exsisting.");
     }

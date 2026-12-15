@@ -34,7 +34,7 @@ import java.util.Map;
  */
 public class SaveGame implements Serializable {
 
-    private static final long serialVersionUID = 11L;
+    private static final long serialVersionUID = 12L;
 
     private final LocalDateTime timestamp;
 
@@ -70,6 +70,12 @@ public class SaveGame implements Serializable {
     private boolean startupPressureSetpointActive;
 
     private final double[][] mcpCavitaionState = new double[2][4];
+
+    /**
+     * Cavitation states of the three booster pumps. It is null in save games
+     * that were written before the booster pumps got a cavitation state.
+     */
+    private double[] boosterCavitationState;
 
     /**
      * Holds the object that describes the state of the turbine component.
@@ -150,6 +156,41 @@ public class SaveGame implements Serializable {
             for (int jdx = 0; jdx < 4; jdx++) {
                 cavitationState[idx][jdx].forceOutputValue(
                         mcpCavitaionState[idx][jdx]);
+            }
+        }
+    }
+
+    /**
+     * Gets the cavitation state values of the booster pumps from their
+     * integrators.
+     * <p>
+     * LLM code generated with Claude Opus 5.5
+     *
+     * @param cavitationState Integrators of the three booster pumps
+     */
+    public void saveBoosterCavitationState(Integrator[] cavitationState) {
+        boosterCavitationState = new double[cavitationState.length];
+        for (int idx = 0; idx < cavitationState.length; idx++) {
+            boosterCavitationState[idx] = cavitationState[idx].getOutput();
+        }
+    }
+
+    /**
+     * Writes the saved cavitation states of the booster pumps back to their
+     * integrators. Save games without these states set them to zero, which
+     * is the state of a pump without cavitation.
+     * <p>
+     * LLM code generated with Claude Opus 5.5
+     *
+     * @param cavitationState Integrators of the three booster pumps
+     */
+    public void writeBoosterCavitationState(Integrator[] cavitationState) {
+        for (int idx = 0; idx < cavitationState.length; idx++) {
+            if (boosterCavitationState == null) {
+                cavitationState[idx].forceOutputValue(0.0);
+            } else {
+                cavitationState[idx].forceOutputValue(
+                        boosterCavitationState[idx]);
             }
         }
     }

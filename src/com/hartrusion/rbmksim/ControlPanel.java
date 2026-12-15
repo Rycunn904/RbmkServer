@@ -149,6 +149,7 @@ public class ControlPanel extends javax.swing.JFrame implements
         jSeparator5 = new javax.swing.JPopupMenu.Separator();
         jMenuItemPause = new javax.swing.JMenuItem();
         jMenuItemRepair = new javax.swing.JMenuItem();
+        jMenuItemECCSHandValves = new javax.swing.JMenuItem();
         jSeparator2 = new javax.swing.JPopupMenu.Separator();
         jMenuLoad = new javax.swing.JMenuItem();
         jMenuSave = new javax.swing.JMenuItem();
@@ -223,6 +224,7 @@ public class ControlPanel extends javax.swing.JFrame implements
         jSeparator11 = new javax.swing.JPopupMenu.Separator();
         jMenuSecret = new javax.swing.JMenu();
         jMenuItemTriggerDisaster = new javax.swing.JMenuItem();
+        jMenuItemEnableOperator = new javax.swing.JMenuItem();
         jMenuItemDebugDiagramPreheaters = new javax.swing.JMenuItem();
         jMenuItemDebugTurbineHPTemp = new javax.swing.JMenuItem();
         jMenuItemDebugTurbineLPTemp = new javax.swing.JMenuItem();
@@ -259,6 +261,12 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemRepair.setText("Repair Ruptured Channels");
         jMenuItemRepair.addActionListener(this::jMenuItemRepairActionPerformed);
         jMenuFile.add(jMenuItemRepair);
+
+        jMenuItemECCSHandValves.setText("Open ECCS hand valves");
+        jMenuItemECCSHandValves.setToolTipText("Send someone down to the reactor to open the ECCS valves from Feed Pump 3 to the core");
+        jMenuItemECCSHandValves.setEnabled(false);
+        jMenuItemECCSHandValves.addActionListener(this::jMenuItemECCSHandValvesActionPerformed);
+        jMenuFile.add(jMenuItemECCSHandValves);
         jMenuFile.add(jSeparator2);
 
         jMenuLoad.setText("Load");
@@ -531,8 +539,14 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuSecret.setToolTipText("Features that should be hidden from end user");
 
         jMenuItemTriggerDisaster.setText("Trigger Disaster");
+        jMenuItemTriggerDisaster.setToolTipText("Triggers the prompt neutron experience (used for testing only)");
         jMenuItemTriggerDisaster.addActionListener(this::jMenuItemTriggerDisasterActionPerformed);
         jMenuSecret.add(jMenuItemTriggerDisaster);
+
+        jMenuItemEnableOperator.setText("Enable Operator");
+        jMenuItemEnableOperator.setToolTipText("Lets a simulated operator control the manual control rods.");
+        jMenuItemEnableOperator.addActionListener(this::jMenuItemEnableOperatorActionPerformed);
+        jMenuSecret.add(jMenuItemEnableOperator);
 
         jMenuItemDebugDiagramPreheaters.setText("Preheater Raw Temperatures");
         jMenuItemDebugDiagramPreheaters.addActionListener(this::jMenuItemDebugDiagramPreheatersActionPerformed);
@@ -1258,6 +1272,10 @@ public class ControlPanel extends javax.swing.JFrame implements
         controller.userAction(new ActionCommand("Reactor#TriggerPromptExcursion", null));
     }//GEN-LAST:event_jMenuItemTriggerDisasterActionPerformed
 
+    private void jMenuItemEnableOperatorActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemEnableOperatorActionPerformed
+        controller.userAction(new ActionCommand("Reactor#OperatorEnable", null));
+    }//GEN-LAST:event_jMenuItemEnableOperatorActionPerformed
+
     private void jMenuItemPRV2ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemPRV2ActionPerformed
         // Check if there is already an active frame using the desired class
         for (InternalFrameDiagram df : diagrams) {
@@ -1664,6 +1682,14 @@ public class ControlPanel extends javax.swing.JFrame implements
         controller.userAction(new ActionCommand("RepairAllChannels", null));
     }//GEN-LAST:event_jMenuItemRepairActionPerformed
 
+    private void jMenuItemECCSHandValvesActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemECCSHandValvesActionPerformed
+        // Only available after the explosion, the post explosion model then
+        // opens the valves from feed pump 3 to the ECCS, hoping to somehow be 
+        // able to cool the core.
+        controller.userAction(new ActionCommand(
+                "PostExplosion#ECCSHandValves", true));
+    }//GEN-LAST:event_jMenuItemECCSHandValvesActionPerformed
+
     /**
      * Makes some initializations to the mnemonic frame object and add it to the
      * list to have a reference to the created instance.
@@ -1825,6 +1851,8 @@ public class ControlPanel extends javax.swing.JFrame implements
     private javax.swing.JMenuItem jMenuItemDebugThermalPower;
     private javax.swing.JMenuItem jMenuItemDebugTurbineHPTemp;
     private javax.swing.JMenuItem jMenuItemDebugTurbineLPTemp;
+    private javax.swing.JMenuItem jMenuItemECCSHandValves;
+    private javax.swing.JMenuItem jMenuItemEnableOperator;
     private javax.swing.JMenuItem jMenuItemExit;
     private javax.swing.JMenuItem jMenuItemFeedwater;
     private javax.swing.JMenuItem jMenuItemGenerator;
@@ -1981,6 +2009,10 @@ public class ControlPanel extends javax.swing.JFrame implements
         if (propertyName.equals("Explosion")) {
             // Silence alarms, the lights are off and so are the alarms.
             AlarmSound.setSoundEnabled(false);
+            // The explosion ends the game, so its state cannot be saved,
+            // while the hand valves are the last thing left to try.
+            jMenuSave.setEnabled(false);
+            jMenuItemECCSHandValves.setEnabled(true);
             // Show a simple popup and leave everything else to imagination.
             JOptionPane pane = new JOptionPane(
                     "Out of nowhere, you hear a terrifying, shattering "
@@ -1996,6 +2028,15 @@ public class ControlPanel extends javax.swing.JFrame implements
             dialog.setModal(false);
             dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
             dialog.setVisible(true);
+        }
+
+        if (propertyName.equals("PostExplosionModelEnded")) {
+            // A save game was loaded after the explosion. Saving stays
+            // disabled on clients, which are recognized by their disabled
+            // load menu item.
+            AlarmSound.setSoundEnabled(true);
+            jMenuSave.setEnabled(jMenuLoad.isEnabled());
+            jMenuItemECCSHandValves.setEnabled(false);
         }
     }
 
