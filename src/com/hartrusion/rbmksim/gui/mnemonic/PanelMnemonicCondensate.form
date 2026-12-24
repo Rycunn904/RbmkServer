@@ -31,7 +31,6 @@
   <SubComponents>
     <Container class="com.hartrusion.rbmksim.gui.mnemonic.Valve" name="valvePolisherBypass">
       <Properties>
-        <Property name="active" type="boolean" value="true"/>
         <Property name="vertical" type="boolean" value="true"/>
       </Properties>
       <Constraints>
@@ -242,7 +241,7 @@
       </Properties>
       <Constraints>
         <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
-          <AbsoluteConstraints x="24" y="82" width="-1" height="-1"/>
+          <AbsoluteConstraints x="16" y="82" width="-1" height="-1"/>
         </Constraint>
       </Constraints>
 
@@ -256,7 +255,7 @@
       </Properties>
       <Constraints>
         <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
-          <AbsoluteConstraints x="80" y="82" width="-1" height="-1"/>
+          <AbsoluteConstraints x="72" y="82" width="-1" height="-1"/>
         </Constraint>
       </Constraints>
 
@@ -270,7 +269,7 @@
       </Properties>
       <Constraints>
         <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
-          <AbsoluteConstraints x="132" y="82" width="-1" height="-1"/>
+          <AbsoluteConstraints x="124" y="82" width="-1" height="-1"/>
         </Constraint>
       </Constraints>
 
@@ -287,7 +286,7 @@
       </Properties>
       <Constraints>
         <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
-          <AbsoluteConstraints x="15" y="125" width="-1" height="-1"/>
+          <AbsoluteConstraints x="7" y="125" width="-1" height="-1"/>
         </Constraint>
       </Constraints>
 
@@ -304,7 +303,7 @@
       </Properties>
       <Constraints>
         <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
-          <AbsoluteConstraints x="71" y="125" width="-1" height="-1"/>
+          <AbsoluteConstraints x="63" y="125" width="-1" height="-1"/>
         </Constraint>
       </Constraints>
 
@@ -321,7 +320,7 @@
       </Properties>
       <Constraints>
         <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
-          <AbsoluteConstraints x="123" y="125" width="-1" height="-1"/>
+          <AbsoluteConstraints x="115" y="125" width="-1" height="-1"/>
         </Constraint>
       </Constraints>
 
@@ -335,7 +334,7 @@
       </Properties>
       <Constraints>
         <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
-          <AbsoluteConstraints x="38" y="168" width="-1" height="-1"/>
+          <AbsoluteConstraints x="30" y="168" width="-1" height="-1"/>
         </Constraint>
       </Constraints>
 
@@ -349,7 +348,7 @@
       </Properties>
       <Constraints>
         <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
-          <AbsoluteConstraints x="94" y="168" width="-1" height="-1"/>
+          <AbsoluteConstraints x="86" y="168" width="-1" height="-1"/>
         </Constraint>
       </Constraints>
 
@@ -363,7 +362,7 @@
       </Properties>
       <Constraints>
         <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
-          <AbsoluteConstraints x="146" y="168" width="-1" height="-1"/>
+          <AbsoluteConstraints x="138" y="168" width="-1" height="-1"/>
         </Constraint>
       </Constraints>
 
@@ -383,9 +382,12 @@
       </Layout>
     </Container>
     <Container class="com.hartrusion.rbmksim.gui.mnemonic.Valve" name="valveBoosterBypass">
+      <Properties>
+        <Property name="vertical" type="boolean" value="true"/>
+      </Properties>
       <Constraints>
         <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
-          <AbsoluteConstraints x="178" y="203" width="-1" height="-1"/>
+          <AbsoluteConstraints x="164" y="82" width="-1" height="-1"/>
         </Constraint>
       </Constraints>
 
@@ -717,12 +719,26 @@
         </Constraint>
       </Constraints>
     </Component>
-    <Component class="javax.swing.JLabel" name="jLabelBackground">
+    <Component class="javax.swing.JLabel" name="jLabelPol">
       <Properties>
-        <Property name="icon" type="javax.swing.Icon" editor="org.netbeans.modules.form.editors2.IconEditor">
-          <Image iconType="3" name="/com/hartrusion/rbmksim/gui/mnemonic/MnemonicCondensate.png"/>
+        <Property name="font" type="java.awt.Font" editor="org.netbeans.modules.form.editors2.FontEditor">
+          <FontInfo relative="true">
+            <Font bold="false" component="jLabelPol" property="font" relativeSize="true" size="-3"/>
+          </FontInfo>
         </Property>
+        <Property name="foreground" type="java.awt.Color" editor="org.netbeans.beaninfo.editors.ColorEditor">
+          <Color blue="c2" green="de" red="e" type="rgb"/>
+        </Property>
+        <Property name="horizontalAlignment" type="int" value="0"/>
+        <Property name="text" type="java.lang.String" value="Pol."/>
       </Properties>
+      <Constraints>
+        <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
+          <AbsoluteConstraints x="14" y="32" width="26" height="-1"/>
+        </Constraint>
+      </Constraints>
+    </Component>
+    <Component class="com.hartrusion.rbmksim.gui.mnemonic.MnemonicCondensateBackground" name="mnemonicBackground">
       <Constraints>
         <Constraint layoutClass="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout" value="org.netbeans.modules.form.compat2.layouts.DesignAbsoluteLayout$AbsoluteConstraintsDescription">
           <AbsoluteConstraints x="0" y="0" width="-1" height="-1"/>

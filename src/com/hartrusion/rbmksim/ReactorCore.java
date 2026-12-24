@@ -138,7 +138,7 @@ public class ReactorCore extends Subsystem implements Runnable {
      * Core temperature in Kelvin, used to generate the negative temperature
      * effect, it's the average of all fuel rods.
      */
-    private double coreTemp = 305;
+    private double coreTemp = 273.15 + 30.04;
 
     /**
      * A value between 0..100 % that describes the contribution of temperature
@@ -187,6 +187,24 @@ public class ReactorCore extends Subsystem implements Runnable {
      */
     private boolean rpsActive = false;
     private boolean oldRpsActive = false; // previous value
+
+    /**
+     * Holds the criteria that trigger the RPS or prevent its reset, together
+     * with the cause of the last shutdown. Created in init() because it needs
+     * the alarm manager.
+     */
+    private ProtectionCriteria rpsCriteria;
+
+    /**
+     * Average rod position in meters above which all rods count as inserted
+     * for the reset of the RPS.
+     */
+    private static final double RPS_RESET_ROD_POSITION = 7.1;
+
+    /**
+     * Neutron flux in %N up to which the RPS can be reset.
+     */
+    private static final double RPS_RESET_NEUTRON_FLUX = 0.2;
 
     private boolean globalControlEnabled = false;
     private boolean oldGlobalControlEnabled = true; // previous value
@@ -420,7 +438,8 @@ public class ReactorCore extends Subsystem implements Runnable {
                 // All active auto rods fully inserted: no more control
                 // possible, it should have been either deactivated or manual 
                 // rods shoudl have been used to compensate. now its too late.
-                triggerAutoShutdown();
+                triggerAutoShutdown("ReactorAutoRodsPosition",
+                        AlarmState.MAX1);
             } else if (avgPositionActiveAutomatic > 6.8) {
                 autoRodsPositionAlarmState = AlarmState.HIGH2;
             } else if (avgPositionActiveAutomatic > 6.5) {
@@ -716,6 +735,7 @@ public class ReactorCore extends Subsystem implements Runnable {
             controller.propertyChange(new PropertyChangeEvent(
                     this, "Reactor#ProtectionLock", oldRpsActive, rpsActive));
         }
+        rpsCriteria.update(rpsActive, controller);
 
         // Make property change events that describe the current state of the
         // global control
@@ -944,6 +964,15 @@ public class ReactorCore extends Subsystem implements Runnable {
                 f.repair();
             }
         }
+        if (ac.getPropertyName().startsWith("Fuel")
+                && ac.getPropertyName().endsWith("#TestRupture")) {
+            // The name contains the coordinate, e.g. "Fuel2634#TestRupture".
+            int identifier = Integer.parseInt(ac.getPropertyName().substring(
+                    "Fuel".length(), ac.getPropertyName().indexOf('#')));
+            ((FuelElement) getElement(ChannelData.getRow(identifier),
+                    ChannelData.getColumn(identifier))).testRupture();
+            return;
+        }
         if (!ac.getPropertyName().startsWith("Reactor#")) {
             return;
         }
@@ -956,6 +985,15 @@ public class ReactorCore extends Subsystem implements Runnable {
             neutronFluxModel.setPromptExcursion(true);
             return;
         }
+        if (ac.getPropertyName().equals("Reactor#TestPower")) {
+            // The GUI states the test power for the whole core in MW, while
+            // each fuel element adds its share to its own fission power.
+            double totalTestPower = (double) ac.getValue();
+            FuelElement.applyTestPower(totalTestPower / fuelElements.size());
+            LOGGER.log(Level.INFO, "Additional test power set to "
+                    + totalTestPower + " MW for the whole core.");
+            return;
+        }
         if (ac.getPropertyName().equals("Reactor#RPS")) {
             // translate boolean on/off into ControlCommand state
             if ((boolean) ac.getValue()) {
@@ -965,10 +1003,13 @@ public class ReactorCore extends Subsystem implements Runnable {
             }
             if (rps.equals(ControlCommand.MANUAL_OPERATION)) {
                 rpsActive = false; // skip the need for reset when turning off
+                rpsCriteria.release(false);
             } else {
                 // When switching on, check conditions if reactor can be
-                // started up, otherwise block immediately.
-                if (!checkRpsDisengage()) {
+                // started up, otherwise block immediately. The reset criteria
+                // are not checked, so that the RPS can be switched on while
+                // the reactor is in operation.
+                if (rpsCriteria.recordTripByPresentAlarms()) {
                     rpsActive = true;
                     shutdown();
                 }
@@ -977,11 +1018,12 @@ public class ReactorCore extends Subsystem implements Runnable {
         }
         if (ac.getPropertyName().equals("Reactor#RPSReset")) {
             // allow reset only after rods are in and there's no neutron flux.
-            if (checkRpsDisengage()) {
+            if (rpsCriteria.isResetPossible()) {
                 rpsActive = false;
             } else {
                 LOGGER.log(Level.INFO, "Command refused, RPS still active.");
             }
+            rpsCriteria.release(rpsActive);
         }
         if (ac.getPropertyName().equals("Reactor#GlobalControlEnabled")) {
             if (!rpsActive) {
@@ -1437,6 +1479,8 @@ public class ReactorCore extends Subsystem implements Runnable {
 
         runner.submit(setpointPowerGradient);
 
+        initRpsCriteria();
+
         // Define alarms and consequences
         ValueAlarmMonitor am;
         am = new ValueAlarmMonitor();
@@ -1454,7 +1498,7 @@ public class ReactorCore extends Subsystem implements Runnable {
         am.addAlarmAction(new AlarmAction(AlarmState.MAX1) {
             @Override
             public void run() {
-                triggerAutoShutdown();
+                triggerAutoShutdown("NeutronRate", AlarmState.MAX1);
             }
         });
         am.registerAlarmManager(alarmManager);
@@ -1474,7 +1518,7 @@ public class ReactorCore extends Subsystem implements Runnable {
         am.addAlarmAction(new AlarmAction(AlarmState.MAX1) {
             @Override
             public void run() {
-                triggerAutoShutdown();
+                triggerAutoShutdown("Reactivity", AlarmState.MAX1);
             }
         });
         am.registerAlarmManager(alarmManager);
@@ -1536,11 +1580,16 @@ public class ReactorCore extends Subsystem implements Runnable {
      * Can be invoked by this or externally, this is the RPS (reactor protection
      * system) shutdown command that is supposed to turn off the reactor. It can
      * be overridden however.
+     *
+     * @param alarm name of the alarm that triggers the shutdown, which has to
+     * be defined as a trip criterion in initRpsCriteria()
+     * @param state alarm state of that trip criterion
      */
-    public void triggerAutoShutdown() {
+    public void triggerAutoShutdown(String alarm, AlarmState state) {
         if (rps.equals(ControlCommand.MANUAL_OPERATION)) {
             return;
         }
+        rpsCriteria.recordTrip(alarm + state);
         shutdown();
         rpsActive = true;
     }
@@ -1772,44 +1821,72 @@ public class ReactorCore extends Subsystem implements Runnable {
     }
 
     /**
-     * Checks the plant state that it is in a state where it allows the RPS to
-     * be cleared. Note that the Alarm system is a trigger-event only, if an
-     * alarm does shut down the reactor, it does not prevent it to be
-     * reactivated immediately. Those checks have to be made separately here.
+     * Sets the concentration of a material in the water of all fuel channels
+     * before the simulation starts. Called from the thermal layout, which adds
+     * the materials to the network.
+     * <p>
+     * LLM code generated with Claude Opus 5.5.
      *
-     * @return true if everything is fine.
+     * @param materialName Name of the material, see WaterChemistry
+     * @param concentration Concentration in the unit of the material
      */
-    private boolean checkRpsDisengage() {
-        if (alarmManager.isAlarmActive("Loop1Flow", AlarmState.MIN1)) {
-            return false;
+    public void setInitialConcentration(String materialName,
+            double concentration) {
+        for (EvaporatorElement evap : evaporatorElements) {
+            evap.setInitialConcentration(materialName, concentration);
         }
-        if (alarmManager.isAlarmActive("Loop2Flow", AlarmState.MIN1)) {
-            return false;
+    }
+
+    /**
+     * Called from the thermal layout in each cycle after the pumps and valves
+     * were updated and before the solver runs, so that the thermal lift of all
+     * evaporators uses the power and the pump state of the same cycle.
+     * <p>
+     * LLM code generated with Claude Opus 5.5.
+     *
+     * @param forcedFlowFactor One value per loop, 1.0 without main circulation
+     * pumps and 0.0 if they deliver the flow of full load
+     */
+    public void updateThermalLift(double[] forcedFlowFactor) {
+        for (EvaporatorElement evap : evaporatorElements) {
+            evap.updateThermalLift(forcedFlowFactor[evap.getLoop() - 1]);
         }
-        if (alarmManager.isAlarmActive("Feed1Pressure", AlarmState.MIN1)) {
-            return false;
-        }
-        if (alarmManager.isAlarmActive("Feed2Pressure", AlarmState.MIN1)) {
-            return false;
-        }
-        if (alarmManager.isAlarmActive("Drum1Pressure", AlarmState.MAX1)) {
-            return false;
-        }
-        if (alarmManager.isAlarmActive("Drum2Pressure", AlarmState.MAX1)) {
-            return false;
-        }
-        // Checks that will only be performed when not switchting the RPS back 
-        // on during already running operator. Those are designed to make sure
-        // some other state must be reached first befroe able to reset the RPS
-        if (!oldRps.equals(ControlCommand.MANUAL_OPERATION)) {
-            if (avgRodPosition < 7.1) {
-                return false; // rods not fully inserted
-            }
-            if (neutronFluxModel.getYNeutronFlux() > 0.2) {
-                return false; // chain reaction still active
-            }
-        }
-        return true;
+    }
+
+    /**
+     * Defines all criteria of the RPS. Each alarm that calls
+     * triggerAutoShutdown needs a trip criterion here, because the alarm system
+     * only triggers the shutdown once when the alarm occurs and the reset has
+     * to be refused as long as the alarm is present. The reset criteria make
+     * sure that the reactor is shut down before the RPS can be reset.
+     * <p>
+     * LLM code generated with Claude Opus 5.6
+     */
+    private void initRpsCriteria() {
+        rpsCriteria = new ProtectionCriteria("ReactorProtection",
+                alarmManager);
+        rpsCriteria.addTripCriterion("Loop1Flow", AlarmState.MIN1);
+        rpsCriteria.addTripCriterion("Loop2Flow", AlarmState.MIN1);
+        rpsCriteria.addTripCriterion("Drum1Level", AlarmState.MAX1);
+        rpsCriteria.addTripCriterion("Drum2Level", AlarmState.MAX1);
+        rpsCriteria.addTripCriterion("Drum1Level", AlarmState.MIN1);
+        rpsCriteria.addTripCriterion("Drum2Level", AlarmState.MIN1);
+        rpsCriteria.addTripCriterion("Drum1Pressure", AlarmState.MAX1);
+        rpsCriteria.addTripCriterion("Drum2Pressure", AlarmState.MAX1);
+        rpsCriteria.addTripCriterion("Feed1Pressure", AlarmState.MIN1);
+        rpsCriteria.addTripCriterion("Feed2Pressure", AlarmState.MIN1);
+        rpsCriteria.addTripCriterion("HotwellLevel", AlarmState.MAX1);
+        rpsCriteria.addTripCriterion("HotwellLevel", AlarmState.MIN1);
+        rpsCriteria.addTripCriterion("CondenserCoolantFlow", AlarmState.MIN1);
+        rpsCriteria.addTripCriterion("NeutronRate", AlarmState.MAX1);
+        rpsCriteria.addTripCriterion("Reactivity", AlarmState.MAX1);
+        rpsCriteria.addTripCriterion("ReactorAutoRodsPosition",
+                AlarmState.MAX1);
+        rpsCriteria.addResetCriterion("RodsNotInserted",
+                () -> avgRodPosition < RPS_RESET_ROD_POSITION);
+        rpsCriteria.addResetCriterion("NeutronFluxPresent",
+                () -> neutronFluxModel.getYNeutronFlux()
+                > RPS_RESET_NEUTRON_FLUX);
     }
 
     /**
@@ -1868,6 +1945,7 @@ public class ReactorCore extends Subsystem implements Runnable {
         }
         s.setRps(rps);
         s.setRpsActive(rpsActive);
+        s.setRpsFrozenCriteria(rpsCriteria.getFrozenCriteria());
         s.setGlobalControlEnabled(globalControlEnabled);
         s.setGlobalControlActive(globalControlActive);
         s.setGlobalControlTransient(globalControlTransient);
@@ -1929,6 +2007,7 @@ public class ReactorCore extends Subsystem implements Runnable {
         choked = graphiteModel.isChoked();
         rps = rs.getRps();
         rpsActive = rs.isRpsActive();
+        rpsCriteria.restore(rs.getRpsFrozenCriteria(), rpsActive);
         globalControlEnabled = rs.isGlobalControlEnabled();
         globalControlActive = rs.isGlobalControlActive();
         globalControlTransient = rs.isGlobalControlTransient();

@@ -18,6 +18,7 @@ package com.hartrusion.rbmksim.gui.widgets;
 
 import java.awt.Color;
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JToggleButton;
 import com.hartrusion.control.ValveState;
 import com.hartrusion.mvc.ActionReceiver;
@@ -188,6 +189,21 @@ public abstract class AbstractPanelWidget extends javax.swing.JPanel
             button.setBackground(GRAY);
         }
         button.setForeground(Color.BLACK);
+    }
+
+    /**
+     * Used to light up a label that represents one window of an annunciator
+     * panel. It uses the colors of the white buttons, because these are gray
+     * in the normal state and bright in the highlighted state.
+     * <p>
+     * LLM code generated with Claude Opus 5.6
+     *
+     * @param label
+     * @param val true if the label has to be lit
+     */
+    protected void setAnnunciatorLabel(JLabel label, boolean val) {
+        label.setBackground(val ? WHITE : GRAY);
+        label.setForeground(Color.BLACK);
     }
 
     /**
