@@ -23,11 +23,14 @@ import com.hartrusion.rbmksim.gui.panels.PanelBlowdown;
 import com.hartrusion.rbmksim.gui.panels.PanelMCP;
 import com.hartrusion.rbmksim.gui.panels.PanelCoreControl;
 import com.hartrusion.rbmksim.gui.panels.PanelCoolant;
+import com.hartrusion.rbmksim.gui.panels.PanelPolishing;
 import com.hartrusion.rbmksim.gui.panels.PanelPreheaters;
 import com.hartrusion.rbmksim.gui.panels.PanelFeedwater;
 import com.hartrusion.rbmksim.gui.panels.PanelBypassValve;
 import com.hartrusion.rbmksim.gui.panels.PanelAuxCondenser;
+import com.hartrusion.rbmksim.gui.panels.PanelReactorProtection;
 import com.hartrusion.rbmksim.gui.panels.PanelTurbine;
+import com.hartrusion.rbmksim.gui.panels.PanelTurbineProtection;
 import com.hartrusion.rbmksim.gui.panels.PanelDeaerators;
 import com.hartrusion.rbmksim.gui.panels.PanelGenerator;
 import com.hartrusion.mvc.ActionCommand;
@@ -122,6 +125,7 @@ public class ControlPanel extends javax.swing.JFrame implements
     private FrameDebugFissionPower frameDebugPower;
     private FrameDebugVoiding frameDebugVoiding;
     private FrameDebugFlow frameDebugFlow;
+    private FrameDebugFuelRupture frameDebugRupture;
 
     /**
      * Creates new form ControlPanel
@@ -149,7 +153,7 @@ public class ControlPanel extends javax.swing.JFrame implements
         jSeparator5 = new javax.swing.JPopupMenu.Separator();
         jMenuItemPause = new javax.swing.JMenuItem();
         jMenuItemRepair = new javax.swing.JMenuItem();
-        jMenuItemECCSHandValves = new javax.swing.JMenuItem();
+        jMenuItemManualEccsFeeds3 = new javax.swing.JMenuItem();
         jSeparator2 = new javax.swing.JPopupMenu.Separator();
         jMenuLoad = new javax.swing.JMenuItem();
         jMenuSave = new javax.swing.JMenuItem();
@@ -163,7 +167,6 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemViewCore1 = new javax.swing.JMenuItem();
         jMenuItemViewCore2 = new javax.swing.JMenuItem();
         jSeparator7 = new javax.swing.JPopupMenu.Separator();
-        jMenuItemViewECCS = new javax.swing.JMenuItem();
         jMenuControls = new javax.swing.JMenu();
         jMenuItemCoreControl = new javax.swing.JMenuItem();
         jMenuItemRecirculation = new javax.swing.JMenuItem();
@@ -175,10 +178,15 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemTurbine = new javax.swing.JMenuItem();
         jMenuItemTurbineBypass = new javax.swing.JMenuItem();
         jMenuItemCondensation = new javax.swing.JMenuItem();
+        jMenuItemPolishing = new javax.swing.JMenuItem();
         jMenuItemPreheaters = new javax.swing.JMenuItem();
         jMenuItemGenerator = new javax.swing.JMenuItem();
-        jSeparator13 = new javax.swing.JPopupMenu.Separator();
         jMenuItemCoolant = new javax.swing.JMenuItem();
+        jSeparator13 = new javax.swing.JPopupMenu.Separator();
+        jMenuItemViewECCS = new javax.swing.JMenuItem();
+        jSeparator14 = new javax.swing.JPopupMenu.Separator();
+        jMenuItemReactorProtection = new javax.swing.JMenuItem();
+        jMenuItemTurbineProtection = new javax.swing.JMenuItem();
         jMenuMnemonics = new javax.swing.JMenu();
         jMenuItemMnemonicBlowdown = new javax.swing.JMenuItem();
         jMenuItemMnemonicLoop1 = new javax.swing.JMenuItem();
@@ -188,8 +196,11 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemMnemonicAuxCondenser = new javax.swing.JMenuItem();
         jMenuItemMnemonicTurbine = new javax.swing.JMenuItem();
         jMenuItemMnemonicCondensation = new javax.swing.JMenuItem();
+        jMenuItemMnemonicPolishing = new javax.swing.JMenuItem();
         jMenuItemMnemonicPreheaters = new javax.swing.JMenuItem();
+        jSeparator15 = new javax.swing.JPopupMenu.Separator();
         jMenuItemMnemonicCoolant = new javax.swing.JMenuItem();
+        jMenuItemMnemonicEccs = new javax.swing.JMenuItem();
         jMenuDiagrams = new javax.swing.JMenu();
         jMenuNeutronFlux = new javax.swing.JMenuItem();
         jMenuGlobalControl = new javax.swing.JMenuItem();
@@ -215,6 +226,8 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemPresetLevelControl = new javax.swing.JMenuItem();
         jMenuItemPresetMPC = new javax.swing.JMenuItem();
         jMenuItemTurbineOperator = new javax.swing.JMenuItem();
+        jMenuItemPresetPressureControl = new javax.swing.JMenuItem();
+        jMenuItemPresetECCS = new javax.swing.JMenuItem();
         jSeparator1 = new javax.swing.JPopupMenu.Separator();
         jMenuItemPresetNone = new javax.swing.JMenuItem();
         jMenuHelp = new javax.swing.JMenu();
@@ -225,6 +238,9 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuSecret = new javax.swing.JMenu();
         jMenuItemTriggerDisaster = new javax.swing.JMenuItem();
         jMenuItemEnableOperator = new javax.swing.JMenuItem();
+        jMenuItemSetTestPower = new javax.swing.JMenuItem();
+        jMenuItemTestRupture = new javax.swing.JMenuItem();
+        jMenuItemOpenSuctionValves = new javax.swing.JMenuItem();
         jMenuItemDebugDiagramPreheaters = new javax.swing.JMenuItem();
         jMenuItemDebugTurbineHPTemp = new javax.swing.JMenuItem();
         jMenuItemDebugTurbineLPTemp = new javax.swing.JMenuItem();
@@ -262,11 +278,10 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemRepair.addActionListener(this::jMenuItemRepairActionPerformed);
         jMenuFile.add(jMenuItemRepair);
 
-        jMenuItemECCSHandValves.setText("Open ECCS hand valves");
-        jMenuItemECCSHandValves.setToolTipText("Send someone down to the reactor to open the ECCS valves from Feed Pump 3 to the core");
-        jMenuItemECCSHandValves.setEnabled(false);
-        jMenuItemECCSHandValves.addActionListener(this::jMenuItemECCSHandValvesActionPerformed);
-        jMenuFile.add(jMenuItemECCSHandValves);
+        jMenuItemManualEccsFeeds3.setText("Manually Open ECCS Feeds 3");
+        jMenuItemManualEccsFeeds3.setToolTipText("Send someone down to the reactor to open the ECCS valves from Feed Pump 3 to the core");
+        jMenuItemManualEccsFeeds3.addActionListener(this::jMenuItemManualEccsFeeds3ActionPerformed);
+        jMenuFile.add(jMenuItemManualEccsFeeds3);
         jMenuFile.add(jSeparator2);
 
         jMenuLoad.setText("Load");
@@ -309,10 +324,6 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemViewCore2.addActionListener(this::jMenuItemViewCore2ActionPerformed);
         jMenuView.add(jMenuItemViewCore2);
         jMenuView.add(jSeparator7);
-
-        jMenuItemViewECCS.setText("Emergency Core Cooling System");
-        jMenuItemViewECCS.addActionListener(this::jMenuItemViewECCSActionPerformed);
-        jMenuView.add(jMenuItemViewECCS);
 
         jMenuBar1.add(jMenuView);
 
@@ -358,6 +369,10 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemCondensation.addActionListener(this::jMenuItemCondensationActionPerformed);
         jMenuControls.add(jMenuItemCondensation);
 
+        jMenuItemPolishing.setText("Condensate Polishing");
+        jMenuItemPolishing.addActionListener(this::jMenuItemPolishingActionPerformed);
+        jMenuControls.add(jMenuItemPolishing);
+
         jMenuItemPreheaters.setText("Preheater");
         jMenuItemPreheaters.addActionListener(this::jMenuItemPreheatersActionPerformed);
         jMenuControls.add(jMenuItemPreheaters);
@@ -365,11 +380,24 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemGenerator.setText("Generator");
         jMenuItemGenerator.addActionListener(this::jMenuItemGeneratorActionPerformed);
         jMenuControls.add(jMenuItemGenerator);
-        jMenuControls.add(jSeparator13);
 
         jMenuItemCoolant.setText("Coolant");
         jMenuItemCoolant.addActionListener(this::jMenuItemCoolantActionPerformed);
         jMenuControls.add(jMenuItemCoolant);
+        jMenuControls.add(jSeparator13);
+
+        jMenuItemViewECCS.setText("Emergency Core Cooling System");
+        jMenuItemViewECCS.addActionListener(this::jMenuItemViewECCSActionPerformed);
+        jMenuControls.add(jMenuItemViewECCS);
+        jMenuControls.add(jSeparator14);
+
+        jMenuItemReactorProtection.setText("Reactor Protection");
+        jMenuItemReactorProtection.addActionListener(this::jMenuItemReactorProtectionActionPerformed);
+        jMenuControls.add(jMenuItemReactorProtection);
+
+        jMenuItemTurbineProtection.setText("Turbine Protection");
+        jMenuItemTurbineProtection.addActionListener(this::jMenuItemTurbineProtectionActionPerformed);
+        jMenuControls.add(jMenuItemTurbineProtection);
 
         jMenuBar1.add(jMenuControls);
 
@@ -407,13 +435,22 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemMnemonicCondensation.addActionListener(this::jMenuItemMnemonicCondensationActionPerformed);
         jMenuMnemonics.add(jMenuItemMnemonicCondensation);
 
+        jMenuItemMnemonicPolishing.setText("Condensate Polishing");
+        jMenuItemMnemonicPolishing.addActionListener(this::jMenuItemMnemonicPolishingActionPerformed);
+        jMenuMnemonics.add(jMenuItemMnemonicPolishing);
+
         jMenuItemMnemonicPreheaters.setText("Preheaters");
         jMenuItemMnemonicPreheaters.addActionListener(this::jMenuItemMnemonicPreheatersActionPerformed);
         jMenuMnemonics.add(jMenuItemMnemonicPreheaters);
+        jMenuMnemonics.add(jSeparator15);
 
         jMenuItemMnemonicCoolant.setText("Coolant");
         jMenuItemMnemonicCoolant.addActionListener(this::jMenuItemMnemonicCoolantActionPerformed);
         jMenuMnemonics.add(jMenuItemMnemonicCoolant);
+
+        jMenuItemMnemonicEccs.setText("ECCS");
+        jMenuItemMnemonicEccs.addActionListener(this::jMenuItemMnemonicEccsActionPerformed);
+        jMenuMnemonics.add(jMenuItemMnemonicEccs);
 
         jMenuBar1.add(jMenuMnemonics);
 
@@ -512,6 +549,13 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemTurbineOperator.setText("Turbine Operator");
         jMenuItemTurbineOperator.addActionListener(this::jMenuItemTurbineOperatorActionPerformed);
         jMenuPresets.add(jMenuItemTurbineOperator);
+        jMenuItemPresetPressureControl.setText("Pressure control");
+        jMenuItemPresetPressureControl.addActionListener(this::jMenuItemPresetPressureControlActionPerformed);
+        jMenuPresets.add(jMenuItemPresetPressureControl);
+
+        jMenuItemPresetECCS.setText("ECCS");
+        jMenuItemPresetECCS.addActionListener(this::jMenuItemPresetECCSActionPerformed);
+        jMenuPresets.add(jMenuItemPresetECCS);
         jMenuPresets.add(jSeparator1);
 
         jMenuItemPresetNone.setText("Clear (close all)");
@@ -547,6 +591,21 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemEnableOperator.setToolTipText("Lets a simulated operator control the manual control rods.");
         jMenuItemEnableOperator.addActionListener(this::jMenuItemEnableOperatorActionPerformed);
         jMenuSecret.add(jMenuItemEnableOperator);
+
+        jMenuItemSetTestPower.setText("Set additional test power");
+        jMenuItemSetTestPower.setToolTipText("Adds a thermal power in MW to the whole core, distributed over all fuel elements (used for testing only)");
+        jMenuItemSetTestPower.addActionListener(this::jMenuItemSetTestPowerActionPerformed);
+        jMenuSecret.add(jMenuItemSetTestPower);
+
+        jMenuItemTestRupture.setText("Trigger Fuel Channel Rupture");
+        jMenuItemTestRupture.setToolTipText("Opens a window in which a click on a fuel element ruptures its channel (used for testing only)");
+        jMenuItemTestRupture.addActionListener(this::jMenuItemTestRuptureActionPerformed);
+        jMenuSecret.add(jMenuItemTestRupture);
+
+        jMenuItemOpenSuctionValves.setText("Open All Suction Valves");
+        jMenuItemOpenSuctionValves.setToolTipText("Opens the suction valves of all pumps at once (used for testing only)");
+        jMenuItemOpenSuctionValves.addActionListener(this::jMenuItemOpenSuctionValvesActionPerformed);
+        jMenuSecret.add(jMenuItemOpenSuctionValves);
 
         jMenuItemDebugDiagramPreheaters.setText("Preheater Raw Temperatures");
         jMenuItemDebugDiagramPreheaters.addActionListener(this::jMenuItemDebugDiagramPreheatersActionPerformed);
@@ -612,6 +671,7 @@ public class ControlPanel extends javax.swing.JFrame implements
         jMenuItemCoolantActionPerformed(null);
         jMenuItemPressureSetpointActionPerformed(null);
         jMenuItemViewAlarmListActionPerformed(null);
+        jMenuItemPolishingActionPerformed(null);
 
         // Align them in a preset grid layout.
         // 1st row:
@@ -660,6 +720,9 @@ public class ControlPanel extends javax.swing.JFrame implements
         JDesktopPaneEnhanced.windowPlaceRightTo(
                 getControlPanelInstance("Pressure Setpoint"),
                 getControlPanelInstance("Coolant"));
+        JDesktopPaneEnhanced.windowPlaceRightTo(
+                getControlPanelInstance("Condensate Polishing"),
+                getControlPanelInstance("Pressure Setpoint"));
     }//GEN-LAST:event_jMenuItemPresetFullActionPerformed
 
     private void jMenuItemPresetNoneActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemPresetNoneActionPerformed
@@ -787,6 +850,17 @@ public class ControlPanel extends javax.swing.JFrame implements
         initializeControlPanel(new PanelPreheaters(), "Preheaters");
     }//GEN-LAST:event_jMenuItemPreheatersActionPerformed
 
+    private void jMenuItemPolishingActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemPolishingActionPerformed
+        for (InternalFramePanel pf : panels) {
+            if (pf.getPanelName().equals("Condensate Polishing")) {
+                pf.toFront();
+                return;
+            }
+        }
+        // if theres no active frame, generate it and make it known here.
+        initializeControlPanel(new PanelPolishing(), "Condensate Polishing");
+    }//GEN-LAST:event_jMenuItemPolishingActionPerformed
+
     private void jMenuItemGeneratorActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemGeneratorActionPerformed
         for (InternalFramePanel pf : panels) {
             if (pf.getPanelName().equals("Generator")) {
@@ -808,6 +882,28 @@ public class ControlPanel extends javax.swing.JFrame implements
         // if theres no active frame, generate it and make it known here.
         initializeControlPanel(new PanelCoolant(), "Coolant");
     }//GEN-LAST:event_jMenuItemCoolantActionPerformed
+
+    private void jMenuItemReactorProtectionActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemReactorProtectionActionPerformed
+        for (InternalFramePanel pf : panels) {
+            if (pf.getPanelName().equals("Reactor Protection")) {
+                pf.toFront();
+                return;
+            }
+        }
+        // if theres no active frame, generate it and make it known here.
+        initializeControlPanel(new PanelReactorProtection(), "Reactor Protection");
+    }//GEN-LAST:event_jMenuItemReactorProtectionActionPerformed
+
+    private void jMenuItemTurbineProtectionActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemTurbineProtectionActionPerformed
+        for (InternalFramePanel pf : panels) {
+            if (pf.getPanelName().equals("Turbine Protection")) {
+                pf.toFront();
+                return;
+            }
+        }
+        // if theres no active frame, generate it and make it known here.
+        initializeControlPanel(new PanelTurbineProtection(), "Turbine Protection");
+    }//GEN-LAST:event_jMenuItemTurbineProtectionActionPerformed
 
     private void jMenuItemMnemonicBlowdownActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemMnemonicBlowdownActionPerformed
         // Check if there is already an active frame using the slected class
@@ -924,6 +1020,28 @@ public class ControlPanel extends javax.swing.JFrame implements
         // if theres no active frame, generate it and make it known here.
         initializeMnemonic(new PanelMnemonicCoolant(), "Coolant");
     }//GEN-LAST:event_jMenuItemMnemonicCoolantActionPerformed
+
+    private void jMenuItemMnemonicEccsActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemMnemonicEccsActionPerformed
+        // Check if there is already an active frame using the slected class
+        for (InternalFrameMnemonic mf : mnemonics) {
+            if (mf.getPanelName().equals("ECCS")) {
+                return;
+            }
+        }
+        // if theres no active frame, generate it and make it known here.
+        initializeMnemonic(new PanelMnemonicEccs(), "ECCS");
+    }//GEN-LAST:event_jMenuItemMnemonicEccsActionPerformed
+
+    private void jMenuItemMnemonicPolishingActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemMnemonicPolishingActionPerformed
+        // Check if there is already an active frame using the slected class
+        for (InternalFrameMnemonic mf : mnemonics) {
+            if (mf.getPanelName().equals("Condensate Polishing")) {
+                return;
+            }
+        }
+        // if theres no active frame, generate it and make it known here.
+        initializeMnemonic(new PanelMnemonicPolishing(), "Condensate Polishing");
+    }//GEN-LAST:event_jMenuItemMnemonicPolishingActionPerformed
 
     private void jMenuNeutronFluxActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuNeutronFluxActionPerformed
         // Check if there is already an active frame using the desired class
@@ -1275,6 +1393,73 @@ public class ControlPanel extends javax.swing.JFrame implements
     private void jMenuItemEnableOperatorActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemEnableOperatorActionPerformed
         controller.userAction(new ActionCommand("Reactor#OperatorEnable", null));
     }//GEN-LAST:event_jMenuItemEnableOperatorActionPerformed
+
+    private void jMenuItemSetTestPowerActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemSetTestPowerActionPerformed
+        String input = JOptionPane.showInputDialog(this,
+                "Additional test power for the whole core in MW:",
+                "Set additional test power", JOptionPane.QUESTION_MESSAGE);
+        if (input == null) {
+            return; // dialog was cancelled
+        }
+        double testPower;
+        try {
+            testPower = Double.parseDouble(input.trim().replace(',', '.'));
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "\"" + input + "\" is not a valid number.",
+                    "Set additional test power", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        controller.userAction(new ActionCommand("Reactor#TestPower", testPower));
+    }//GEN-LAST:event_jMenuItemSetTestPowerActionPerformed
+
+    private void jMenuItemTestRuptureActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemTestRuptureActionPerformed
+        if (frameDebugRupture == null) {
+            frameDebugRupture = new FrameDebugFuelRupture();
+            frameDebugRupture.registerActionReceiver(controller);
+            java.awt.EventQueue.invokeLater(() -> {
+                frameDebugRupture.setVisible(true);
+            });
+            frameDebugRupture.addWindowListener(new java.awt.event.WindowAdapter() {
+                @Override
+                public void windowClosing(java.awt.event.WindowEvent evt) {
+                    frameDebugRupture = null;
+                }
+            });
+        }
+    }//GEN-LAST:event_jMenuItemTestRuptureActionPerformed
+
+    private void jMenuItemOpenSuctionValvesActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemOpenSuctionValvesActionPerformed
+        controller.userAction(new ActionCommand("Loop1#mcp1SuctionValve", true));
+        controller.userAction(new ActionCommand("Loop1#mcp2SuctionValve", true));
+        controller.userAction(new ActionCommand("Loop1#mcp3SuctionValve", true));
+        controller.userAction(new ActionCommand("Loop1#mcp4SuctionValve", true));
+        controller.userAction(new ActionCommand("Loop2#mcp1SuctionValve", true));
+        controller.userAction(new ActionCommand("Loop2#mcp2SuctionValve", true));
+        controller.userAction(new ActionCommand("Loop2#mcp3SuctionValve", true));
+        controller.userAction(new ActionCommand("Loop2#mcp4SuctionValve", true));
+        controller.userAction(new ActionCommand("Blowdown#CooldownPump1SuctionValve", true));
+        controller.userAction(new ActionCommand("Blowdown#CooldownPump2SuctionValve", true));
+        controller.userAction(new ActionCommand("Feedwater1#Pump1SuctionValve", true));
+        controller.userAction(new ActionCommand("Feedwater1#Pump2SuctionValve", true));
+        controller.userAction(new ActionCommand("Feedwater2#Pump1SuctionValve", true));
+        controller.userAction(new ActionCommand("Feedwater2#Pump2SuctionValve", true));
+        controller.userAction(new ActionCommand("Feedwater#Pump3SuctionValve", true));
+        controller.userAction(new ActionCommand("Condensation1#HotwellPumpSuctionValve", true));
+        controller.userAction(new ActionCommand("Condensation2#HotwellPumpSuctionValve", true));
+        controller.userAction(new ActionCommand("Condensation3#HotwellPumpSuctionValve", true));
+        controller.userAction(new ActionCommand("Condensation1#CondensatePumpSuctionValve", true));
+        controller.userAction(new ActionCommand("Condensation2#CondensatePumpSuctionValve", true));
+        controller.userAction(new ActionCommand("Condensation3#CondensatePumpSuctionValve", true));
+        controller.userAction(new ActionCommand("Makeup1#PumpsSuctionValve", true));
+        controller.userAction(new ActionCommand("Makeup2#PumpsSuctionValve", true));
+        controller.userAction(new ActionCommand("ECCS1#PspPumpSuctionValve", true));
+        controller.userAction(new ActionCommand("ECCS2#PspPumpSuctionValve", true));
+        controller.userAction(new ActionCommand("ECCS3#PspPumpSuctionValve", true));
+        controller.userAction(new ActionCommand("ECCS1#CcsPumpSuctionValve", true));
+        controller.userAction(new ActionCommand("ECCS2#CcsPumpSuctionValve", true));
+        controller.userAction(new ActionCommand("ECCS3#CcsPumpSuctionValve", true));
+    }//GEN-LAST:event_jMenuItemOpenSuctionValvesActionPerformed
 
     private void jMenuItemPRV2ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemPRV2ActionPerformed
         // Check if there is already an active frame using the desired class
@@ -1682,13 +1867,97 @@ public class ControlPanel extends javax.swing.JFrame implements
         controller.userAction(new ActionCommand("RepairAllChannels", null));
     }//GEN-LAST:event_jMenuItemRepairActionPerformed
 
-    private void jMenuItemECCSHandValvesActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemECCSHandValvesActionPerformed
-        // Only available after the explosion, the post explosion model then
-        // opens the valves from feed pump 3 to the ECCS, hoping to somehow be 
-        // able to cool the core.
+    private void jMenuItemManualEccsFeeds3ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemManualEccsFeeds3ActionPerformed
+        // ThermalLayout and the post explosion model both receive this action
+        // and open the valves ECCS13#FeedValve and ECCS23#FeedValve after a
+        // delay. It differs from the actions of the ECCS panel because those
+        // have no effect after the explosion.
         controller.userAction(new ActionCommand(
-                "PostExplosion#ECCSHandValves", true));
-    }//GEN-LAST:event_jMenuItemECCSHandValvesActionPerformed
+                "ECCS#ManuallyOpenFeeds3", true));
+    }//GEN-LAST:event_jMenuItemManualEccsFeeds3ActionPerformed
+
+    /**
+
+     * Opens and arranges the windows which are needed to control the drum
+     * pressure during startup. The drum pressure and the startup pressure
+     * setpoint diagrams are placed in the top left corner next to the panels of
+     * the pressure setpoint, the turbine bypass and the deaerators, while the
+     * feedwater, coolant and auxiliary condensation panels are placed below
+     * them. Both loop mnemonics fill the right side so that the drum states are
+     * visible next to the controls.
+     * <p>
+     * LLM code generated with Claude Opus 5.5
+     */
+    private void jMenuItemPresetPressureControlActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemPresetPressureControlActionPerformed
+        jMenuItemPresetNoneActionPerformed(null); // close all
+
+        jMenuItem2ActionPerformed(null); // Drum Pressure diagram
+        jMenuItemStartupPressureSetpointActionPerformed(null);
+
+        jMenuItemPressureSetpointActionPerformed(null);
+        jMenuItemTurbineBypassActionPerformed(null);
+        jMenuItemDeaeratorsActionPerformed(null);
+        jMenuItemFeedwaterActionPerformed(null);
+        jMenuItemAuxCondActionPerformed(null);
+        jMenuItemCoolantActionPerformed(null);
+
+        jMenuItemMnemonicLoop1ActionPerformed(null);
+        jMenuItemMnemonicLoop2ActionPerformed(null);
+        jMenuItemMnemonicAuxCondenserActionPerformed(null);
+
+        // 1st row: diagrams, setpoint and deaerators, then both loops
+        JDesktopPaneEnhanced.windowPlaceAtZero(
+                getDiagramInstance("Drum Pressure"));
+        JDesktopPaneEnhanced.windowPlaceRightTo(
+                getDiagramInstance("Startup Pressure Setpoint"),
+                getDiagramInstance("Drum Pressure"));
+        JDesktopPaneEnhanced.windowPlaceRightTo(
+                getControlPanelInstance("Pressure Setpoint"),
+                getDiagramInstance("Startup Pressure Setpoint"));
+        JDesktopPaneEnhanced.windowPlaceBelow(
+                getControlPanelInstance("Turbine Bypass"),
+                getControlPanelInstance("Pressure Setpoint"));
+        JDesktopPaneEnhanced.windowPlaceRightTo(
+                getControlPanelInstance("Deaerators"),
+                getControlPanelInstance("Pressure Setpoint"));
+        JDesktopPaneEnhanced.windowPlaceRightTo(
+                getMnemonicInstance("Loop 1"),
+                getControlPanelInstance("Deaerators"));
+        JDesktopPaneEnhanced.windowPlaceRightTo(
+                getMnemonicInstance("Loop 2"),
+                getMnemonicInstance("Loop 1"));
+
+        // Left column below the drum pressure diagram:
+        JDesktopPaneEnhanced.windowPlaceBelow(
+                getControlPanelInstance("Feedwater"),
+                getDiagramInstance("Drum Pressure"));
+        JDesktopPaneEnhanced.windowPlaceBelow(
+                getControlPanelInstance("Coolant"),
+                getControlPanelInstance("Feedwater"));
+
+        // Auxiliary condensation panel and its mnemonic next to feedwater:
+        JDesktopPaneEnhanced.windowPlaceRightTo(
+                getControlPanelInstance("Aux. Condensation"),
+                getControlPanelInstance("Feedwater"));
+        JDesktopPaneEnhanced.windowPlaceBelow(
+                getMnemonicInstance("Aux Condenser"),
+                getControlPanelInstance("Aux. Condensation"));
+    }//GEN-LAST:event_jMenuItemPresetPressureControlActionPerformed
+
+    private void jMenuItemPresetECCSActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jMenuItemPresetECCSActionPerformed
+        jMenuItemPresetNoneActionPerformed(null); // close all
+
+        jMenuItemViewECCSActionPerformed(null);
+        jMenuItemMnemonicEccsActionPerformed(null);
+
+        JDesktopPaneEnhanced.windowPlaceAtZero(
+                getControlPanelInstance("Emergency Core Cooling System (ECCS)"));
+
+        JDesktopPaneEnhanced.windowPlaceRightTo(
+                getMnemonicInstance("ECCS"),
+                getControlPanelInstance("Emergency Core Cooling System (ECCS)")
+        );
+    }//GEN-LAST:event_jMenuItemPresetECCSActionPerformed
 
     /**
      * Makes some initializations to the mnemonic frame object and add it to the
@@ -1851,7 +2120,6 @@ public class ControlPanel extends javax.swing.JFrame implements
     private javax.swing.JMenuItem jMenuItemDebugThermalPower;
     private javax.swing.JMenuItem jMenuItemDebugTurbineHPTemp;
     private javax.swing.JMenuItem jMenuItemDebugTurbineLPTemp;
-    private javax.swing.JMenuItem jMenuItemECCSHandValves;
     private javax.swing.JMenuItem jMenuItemEnableOperator;
     private javax.swing.JMenuItem jMenuItemExit;
     private javax.swing.JMenuItem jMenuItemFeedwater;
@@ -1859,32 +2127,42 @@ public class ControlPanel extends javax.swing.JFrame implements
     private javax.swing.JMenuItem jMenuItemHotwellDALevels;
     private javax.swing.JMenuItem jMenuItemLoop1LevelControl;
     private javax.swing.JMenuItem jMenuItemLoop2LevelControl;
+    private javax.swing.JMenuItem jMenuItemManualEccsFeeds3;
     private javax.swing.JMenuItem jMenuItemMnemonicAuxCondenser;
     private javax.swing.JMenuItem jMenuItemMnemonicBlowdown;
     private javax.swing.JMenuItem jMenuItemMnemonicCondensation;
     private javax.swing.JMenuItem jMenuItemMnemonicCoolant;
     private javax.swing.JMenuItem jMenuItemMnemonicDeaerators;
+    private javax.swing.JMenuItem jMenuItemMnemonicEccs;
     private javax.swing.JMenuItem jMenuItemMnemonicFeedwater;
     private javax.swing.JMenuItem jMenuItemMnemonicLoop1;
     private javax.swing.JMenuItem jMenuItemMnemonicLoop2;
+    private javax.swing.JMenuItem jMenuItemMnemonicPolishing;
     private javax.swing.JMenuItem jMenuItemMnemonicPreheaters;
     private javax.swing.JMenuItem jMenuItemMnemonicTurbine;
     private javax.swing.JMenuItem jMenuItemNewPanel;
+    private javax.swing.JMenuItem jMenuItemOpenSuctionValves;
     private javax.swing.JMenuItem jMenuItemPRV1;
     private javax.swing.JMenuItem jMenuItemPRV2;
     private javax.swing.JMenuItem jMenuItemPause;
+    private javax.swing.JMenuItem jMenuItemPolishing;
     private javax.swing.JMenuItem jMenuItemPreheaters;
+    private javax.swing.JMenuItem jMenuItemPresetECCS;
     private javax.swing.JMenuItem jMenuItemPresetFull;
     private javax.swing.JMenuItem jMenuItemPresetLevelControl;
     private javax.swing.JMenuItem jMenuItemPresetMPC;
     private javax.swing.JMenuItem jMenuItemPresetMnemonics;
     private javax.swing.JMenuItem jMenuItemPresetNone;
+    private javax.swing.JMenuItem jMenuItemPresetPressureControl;
     private javax.swing.JMenuItem jMenuItemPresetReactorOperator;
     private javax.swing.JMenuItem jMenuItemPressureSetpoint;
+    private javax.swing.JMenuItem jMenuItemReactorProtection;
     private javax.swing.JMenuItem jMenuItemRecirculation;
     private javax.swing.JMenuItem jMenuItemRepair;
+    private javax.swing.JMenuItem jMenuItemSetTestPower;
     private javax.swing.JMenuItem jMenuItemStartServer;
     private javax.swing.JMenuItem jMenuItemStartupPressureSetpoint;
+    private javax.swing.JMenuItem jMenuItemTestRupture;
     private javax.swing.JMenuItem jMenuItemTriggerDisaster;
     private javax.swing.JMenuItem jMenuItemTurbine;
     private javax.swing.JMenuItem jMenuItemTurbineBypass;
@@ -1893,6 +2171,7 @@ public class ControlPanel extends javax.swing.JFrame implements
     private javax.swing.JMenuItem jMenuItemTurbineHelp;
     private javax.swing.JMenuItem jMenuItemTurbineLPTemperatures;
     private javax.swing.JMenuItem jMenuItemTurbineOperator;
+    private javax.swing.JMenuItem jMenuItemTurbineProtection;
     private javax.swing.JMenuItem jMenuItemTurbineReheaterDiag;
     private javax.swing.JMenuItem jMenuItemViewAlarmList;
     private javax.swing.JMenuItem jMenuItemViewCore1;
@@ -1912,6 +2191,8 @@ public class ControlPanel extends javax.swing.JFrame implements
     private javax.swing.JPopupMenu.Separator jSeparator10;
     private javax.swing.JPopupMenu.Separator jSeparator11;
     private javax.swing.JPopupMenu.Separator jSeparator13;
+    private javax.swing.JPopupMenu.Separator jSeparator14;
+    private javax.swing.JPopupMenu.Separator jSeparator15;
     private javax.swing.JPopupMenu.Separator jSeparator2;
     private javax.swing.JPopupMenu.Separator jSeparator3;
     private javax.swing.JSeparator jSeparator4;
@@ -2009,10 +2290,8 @@ public class ControlPanel extends javax.swing.JFrame implements
         if (propertyName.equals("Explosion")) {
             // Silence alarms, the lights are off and so are the alarms.
             AlarmSound.setSoundEnabled(false);
-            // The explosion ends the game, so its state cannot be saved,
-            // while the hand valves are the last thing left to try.
+            // The explosion ends the game, so its state cannot be saved.
             jMenuSave.setEnabled(false);
-            jMenuItemECCSHandValves.setEnabled(true);
             // Show a simple popup and leave everything else to imagination.
             JOptionPane pane = new JOptionPane(
                     "Out of nowhere, you hear a terrifying, shattering "
@@ -2036,7 +2315,6 @@ public class ControlPanel extends javax.swing.JFrame implements
             // load menu item.
             AlarmSound.setSoundEnabled(true);
             jMenuSave.setEnabled(jMenuLoad.isEnabled());
-            jMenuItemECCSHandValves.setEnabled(false);
         }
     }
 

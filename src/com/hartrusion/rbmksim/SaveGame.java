@@ -82,6 +82,40 @@ public class SaveGame implements Serializable {
      */
     private TurbineState turbineState;
 
+    /**
+     * Load of the resin of each line of the condensate polishing in percent,
+     * with the name of the line as key. It is null in save games that were
+     * written before the polishing had a load.
+     */
+    private LinkedHashMap<String, Double> polisherLoad;
+
+    /**
+     * Name of the current regeneration step of each line of the condensate
+     * polishing, with the name of the line as key. It is null in save games
+     * that were written before the regeneration was saved.
+     */
+    private LinkedHashMap<String, String> polisherRegenerationStep;
+
+    /**
+     * Calculation cycles until the current regeneration step of each line of
+     * the condensate polishing ends, with the name of the line as key. It is
+     * null in the same save games as polisherRegenerationStep.
+     */
+    private LinkedHashMap<String, Integer> polisherRemainingCycles;
+
+    /**
+     * Name of the current step of the automatic regeneration of the condensate
+     * polishing. It is null if the automatic regeneration is switched off, as
+     * well as in save games that were written before it existed.
+     */
+    private String polishingAutomaticStep;
+
+    /**
+     * Index of the polishing line that the automatic regeneration takes out of
+     * service and regenerates. It has no meaning in the waiting step.
+     */
+    private int polishingAutomaticLine;
+
     public SaveGame() {
         this.timestamp = LocalDateTime.now();
         this.networkIC = new LinkedHashMap<>();
@@ -193,6 +227,109 @@ public class SaveGame implements Serializable {
                         boosterCavitationState[idx]);
             }
         }
+    }
+
+    /**
+     * Stores the load of the resin of one line of the condensate polishing.
+     * <p>
+     * LLM code generated with Claude Opus 5.5
+     *
+     * @param lineName Name of the line, as it is used for its runner state
+     * @param load Load in percent
+     */
+    public void setPolisherLoad(String lineName, double load) {
+        if (polisherLoad == null) {
+            polisherLoad = new LinkedHashMap<>();
+        }
+        polisherLoad.put(lineName, load);
+    }
+
+    /**
+     * Returns the saved load of the resin of one line of the condensate
+     * polishing.
+     * <p>
+     * LLM code generated with Claude Opus 5.5
+     *
+     * @param lineName Name of the line, as it is used for its runner state
+     * @return Load in percent, or null if the save game contains no load
+     */
+    public Double getPolisherLoad(String lineName) {
+        if (polisherLoad == null) {
+            return null;
+        }
+        return polisherLoad.get(lineName);
+    }
+
+    /**
+     * Stores the progress of the regeneration of one line of the condensate
+     * polishing.
+     * <p>
+     * LLM code generated with Claude Opus 5.6
+     *
+     * @param lineName Name of the line, as it is used for its runner state
+     * @param stepName Name of the current step of the regeneration
+     * @param remainingCycles Calculation cycles until this step ends
+     */
+    public void setPolisherRegeneration(String lineName, String stepName,
+            int remainingCycles) {
+        if (polisherRegenerationStep == null) {
+            polisherRegenerationStep = new LinkedHashMap<>();
+            polisherRemainingCycles = new LinkedHashMap<>();
+        }
+        polisherRegenerationStep.put(lineName, stepName);
+        polisherRemainingCycles.put(lineName, remainingCycles);
+    }
+
+    /**
+     * Returns the saved regeneration step of one line of the condensate
+     * polishing.
+     * <p>
+     * LLM code generated with Claude Opus 5.6
+     *
+     * @param lineName Name of the line, as it is used for its runner state
+     * @return Name of the step, or null if the save game contains no step
+     */
+    public String getPolisherRegenerationStep(String lineName) {
+        if (polisherRegenerationStep == null) {
+            return null;
+        }
+        return polisherRegenerationStep.get(lineName);
+    }
+
+    /**
+     * Returns the remaining time of the saved regeneration step of one line of
+     * the condensate polishing. It may only be called if
+     * getPolisherRegenerationStep returned a step for this line.
+     * <p>
+     * LLM code generated with Claude Opus 5.6
+     *
+     * @param lineName Name of the line, as it is used for its runner state
+     * @return Calculation cycles until the step ends
+     */
+    public int getPolisherRemainingCycles(String lineName) {
+        return polisherRemainingCycles.get(lineName);
+    }
+
+    /**
+     * Stores the state of the automatic regeneration of the condensate
+     * polishing.
+     * <p>
+     * LLM code generated with Claude Opus 5.6
+     *
+     * @param stepName Name of the current step, or null if it is switched off
+     * @param line Index of the line that is regenerated
+     */
+    public void setPolishingAutomatic(String stepName, int line) {
+        polishingAutomaticStep = stepName;
+        polishingAutomaticLine = line;
+    }
+
+    public String getPolishingAutomaticStep() {
+        return polishingAutomaticStep;
+    }
+
+    public int getPolishingAutomaticLine() {
+        return polishingAutomaticLine;
     }
 
     public boolean isBlowdownBalanceActive() {
